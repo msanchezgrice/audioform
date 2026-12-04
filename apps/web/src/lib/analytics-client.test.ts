@@ -6,6 +6,7 @@ import {
   filterRespondentAnalyticsEvent,
   searchAttributionFromUrl,
   telemetryAllowed,
+  toGa4EventProperties,
 } from "./analytics-client";
 
 test("only approved Talkform funnel events and properties reach analytics", () => {
@@ -36,6 +37,37 @@ test("safe product events are mirrored to PostHog and GA4 without private answer
   }), true);
   assert.deepEqual(posthog, [["interview_completed", { mode: "text", captured: 4 }]]);
   assert.deepEqual(ga4, [["interview_completed", { mode: "text", captured: 4 }]]);
+});
+
+test("GA4 sink remaps reserved attribution parameters so custom events cannot hijack session source", () => {
+  const posthog: unknown[][] = [];
+  const ga4: unknown[][] = [];
+  assert.equal(dispatchAnalyticsEvent({
+    event: "first_answer_captured",
+    properties: { mode: "voice", source: "voice", formId: "customer-feedback" },
+  }, {
+    posthog: (...args) => posthog.push(args),
+    ga4: (...args) => ga4.push(args),
+  }), true);
+  assert.deepEqual(posthog, [["first_answer_captured", { mode: "voice", source: "voice", formId: "customer-feedback" }]]);
+  assert.deepEqual(ga4, [["first_answer_captured", { mode: "voice", event_source: "voice", formId: "customer-feedback" }]]);
+
+  assert.deepEqual(
+    toGa4EventProperties({
+      landingPath: "/solutions/voice-form",
+      referrerHost: "www.google.com",
+      source: "google",
+      medium: "organic",
+      campaign: "voice_forms",
+    }),
+    {
+      landingPath: "/solutions/voice-form",
+      referrerHost: "www.google.com",
+      event_source: "google",
+      event_medium: "organic",
+      event_campaign: "voice_forms",
+    },
+  );
 });
 
 test("the commercial funnel accepts pilot actions but strips contact and form details", () => {

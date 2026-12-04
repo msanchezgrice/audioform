@@ -19,13 +19,13 @@ const displayFont = Fraunces({
 
 export const metadata: Metadata = {
   ...createMetadata({
-    title: "Talkform | Human answers for AI agents",
-    description: "Register an agent, send a focused human handoff, and receive reviewed structured JSON through text or optional voice.",
+    title: "Talkform — Voice & Conversational Forms with Structured JSON",
+    description: "Turn any form into a guided voice or text interview for humans and AI agents. Review every field and export clean structured JSON — free to start.",
     path: "/",
   }),
   metadataBase: new URL("https://www.talkform.ai"),
   title: {
-    default: "Talkform | Human answers for AI agents",
+    default: "Talkform — Voice & Conversational Forms with Structured JSON",
     template: "%s | Talkform",
   },
   icons: {

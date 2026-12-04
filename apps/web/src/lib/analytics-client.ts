@@ -118,6 +118,28 @@ export function analyticsEventFromCustomEvent(value: unknown): {
   return { event: detail.event, properties };
 }
 
+const GA4_RESERVED_ATTRIBUTION_KEY_MAP: Record<string, string> = {
+  source: "event_source",
+  medium: "event_medium",
+  campaign: "event_campaign",
+};
+
+/**
+ * Remap GA4-reserved traffic acquisition keys (`source`, `medium`, `campaign`)
+ * on custom events so product events (e.g. `source: "voice"`) never overwrite
+ * the session's real GA4 traffic attribution.
+ */
+export function toGa4EventProperties(
+  properties: Record<string, SafeValue>,
+): Record<string, SafeValue> {
+  const mapped: Record<string, SafeValue> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    const gaKey = GA4_RESERVED_ATTRIBUTION_KEY_MAP[key] ?? key;
+    mapped[gaKey] = value;
+  }
+  return mapped;
+}
+
 export function dispatchAnalyticsEvent(
   value: unknown,
   sinks: { posthog?: AnalyticsSink; ga4?: AnalyticsSink },
@@ -125,7 +147,7 @@ export function dispatchAnalyticsEvent(
   const safeEvent = analyticsEventFromCustomEvent(value);
   if (!safeEvent) return false;
   sinks.posthog?.(safeEvent.event, safeEvent.properties);
-  sinks.ga4?.(safeEvent.event, safeEvent.properties);
+  sinks.ga4?.(safeEvent.event, toGa4EventProperties(safeEvent.properties));
   return true;
 }
 

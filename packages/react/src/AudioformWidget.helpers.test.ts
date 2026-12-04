@@ -9,6 +9,7 @@ import {
 } from "@talkform/core";
 import {
   buildLocalExport,
+  classifyVoiceFailure,
   getCompanionSummary,
   getPendingPromptQueue,
   getTranscriptResponses,
@@ -273,5 +274,36 @@ test("coerceTypedAnswer validates email-like, URL, numeric, and multi-select fie
       "Email, live chat",
     ),
     { ok: true, value: ["email", "chat"] },
+  );
+});
+
+test("classifyVoiceFailure maps voice errors to diagnostic outcomes and retryability", () => {
+  assert.deepEqual(
+    classifyVoiceFailure("microphone", { name: "NotAllowedError", message: "Permission denied" }),
+    { outcome: "permission_denied", retryable: true, fallbackRecommended: true },
+  );
+  assert.deepEqual(
+    classifyVoiceFailure("microphone", { name: "NotFoundError", message: "Requested device not found" }),
+    { outcome: "no_microphone", retryable: false, fallbackRecommended: true },
+  );
+  assert.deepEqual(
+    classifyVoiceFailure("lease", { status: 429, reason: "daily_limit", message: "The free voice allowance is currently exhausted." }),
+    { outcome: "quota_exhausted", retryable: false, fallbackRecommended: true },
+  );
+  assert.deepEqual(
+    classifyVoiceFailure("lease", { status: 503, reason: "disabled", message: "Voice is temporarily unavailable." }),
+    { outcome: "unavailable", retryable: false, fallbackRecommended: true },
+  );
+  assert.deepEqual(
+    classifyVoiceFailure("control", { message: "Voice monitoring could not connect. Continue with typing." }),
+    { outcome: "control_timeout", retryable: true, fallbackRecommended: true },
+  );
+  assert.deepEqual(
+    classifyVoiceFailure("sdp", { status: 409, message: "The voice lease is missing, expired, already used, or has no active controller." }),
+    { outcome: "lease_conflict", retryable: true, fallbackRecommended: true },
+  );
+  assert.deepEqual(
+    classifyVoiceFailure("connection", null),
+    { outcome: "webrtc_failed", retryable: true, fallbackRecommended: true },
   );
 });

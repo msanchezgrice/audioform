@@ -32,6 +32,7 @@ import {
 } from "@talkform/core";
 import {
   buildLocalExport,
+  classifyVoiceFailure,
   coerceTypedAnswer,
   getCompanionSummary,
   getLocalTextProgress,
@@ -40,6 +41,7 @@ import {
   getVisualPromptState,
   shouldClearLocalDraft,
   teardownRealtimeResources,
+  type VoiceFailureStage,
 } from "./AudioformWidget.helpers";
 import { emitTalkformEvent } from "./AudioformWidget.analytics";
 import styles from "./AudioformWidget.module.css";
@@ -119,6 +121,18 @@ function getChangedFieldIds(previous: AudioformFieldMap, next: AudioformFieldMap
   });
 }
 
+class RequestError extends Error {
+  status: number;
+  reason?: string;
+
+  constructor(message: string, status: number, reason?: string) {
+    super(message);
+    this.name = "RequestError";
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
 async function postJson<T>(url: string, body: Record<string, unknown>, method = "POST", headers: Record<string, string> = {}) {
   const response = await fetch(url, {
     method,
@@ -134,10 +148,15 @@ async function postJson<T>(url: string, body: Record<string, unknown>, method = 
   const payload = (await response.json().catch(() => ({}))) as T & {
     ok?: boolean;
     error?: string;
+    reason?: string;
   };
 
   if (!response.ok || !payload.ok) {
-    throw new Error(payload.error ?? "Request failed");
+    throw new RequestError(
+      payload.error ?? "Request failed",
+      response.status,
+      typeof payload.reason === "string" ? payload.reason : undefined,
+    );
   }
 
   return payload;
@@ -172,6 +191,7 @@ export function AudioformWidget({
     [config.theme, hostedReview],
   );
   const [error, setError] = useState<string | null>(null);
+  const [voiceFailure, setVoiceFailure] = useState<{ retryable: boolean; count: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [values, setValues] = useState<AudioformFieldMap>(() => createEmptyValues(config));
@@ -194,6 +214,9 @@ export function AudioformWidget({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const connectionTokenRef = useRef(0);
   const leaseRef = useRef<string | null>(null);
+  const pendingLeaseReleaseRef = useRef<Promise<void> | null>(null);
+  const realtimeHeadersRef = useRef(realtimeHeaders);
+  const typedInputRef = useRef<HTMLInputElement | null>(null);
   const controlRef = useRef<EventSource | null>(null);
   const deadlineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const valuesRef = useRef(values);
@@ -273,6 +296,10 @@ export function AudioformWidget({
   }, [parseReply]);
 
   useEffect(() => {
+    realtimeHeadersRef.current = realtimeHeaders;
+  }, [realtimeHeaders]);
+
+  useEffect(() => {
     const previousMissing = previousMissingFieldsRef.current;
     const newlyCompleted = previousMissing.filter((fieldId) => !missingFieldIds.includes(fieldId));
 
@@ -318,7 +345,21 @@ export function AudioformWidget({
     deadlineTimerRef.current = null;
     const leaseId = leaseRef.current;
     leaseRef.current = null;
-    if (leaseId) void fetch(`${apiBasePath}/realtime/${encodeURIComponent(leaseId)}`, { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(() => undefined);
+    if (leaseId) {
+      const releasePromise = fetch(`${apiBasePath}/realtime/${encodeURIComponent(leaseId)}`, {
+        method: "DELETE",
+        headers: realtimeHeadersRef.current,
+        credentials: "same-origin",
+        keepalive: true,
+      })
+        .catch(() => undefined)
+        .then(() => {
+          if (pendingLeaseReleaseRef.current === releasePromise) {
+            pendingLeaseReleaseRef.current = null;
+          }
+        });
+      pendingLeaseReleaseRef.current = releasePromise;
+    }
     teardownRealtimeResources({
       dataChannel: dataChannelRef.current,
       peerConnection: peerConnectionRef.current,
@@ -452,10 +493,20 @@ export function AudioformWidget({
           typeof event.error.message === "string"
             ? event.error.message
             : "Realtime session failed.";
+        const classification = classifyVoiceFailure("realtime", { message });
         setError(message);
         setStatusMessage(message);
+        setVoiceFailure((current) => ({
+          retryable: classification.retryable,
+          count: (current?.count ?? 0) + 1,
+        }));
         closeConnection("error");
-        emitTalkformEvent("session_failed", { mode: "voice", stage: "realtime", formId: config.id });
+        emitTalkformEvent("session_failed", {
+          mode: "voice",
+          stage: "realtime",
+          outcome: classification.outcome,
+          formId: config.id,
+        });
         return;
       }
 
@@ -494,19 +545,32 @@ export function AudioformWidget({
     setCreatedAt(new Date().toISOString());
   }
 
-  function startTextInterview() {
+  function startTextInterview(preserveProgress = false) {
     closeConnection("idle");
-    resetInterviewData();
+    if (preserveProgress) {
+      setError(null);
+      setCurrentHostQuestion(null);
+    } else {
+      resetInterviewData();
+    }
+    setVoiceFailure(null);
     setInterviewMode("text");
     interviewModeRef.current = "text";
-    setSessionId(`local_${crypto.randomUUID()}`);
+    setSessionId((current) => (preserveProgress && current ? current : `local_${crypto.randomUUID()}`));
     setModel("local-text");
     setVoice("none");
     setConnectionState("live");
-    setStatusMessage("Text interview started. Review your answers before sharing them.");
+    setStatusMessage(
+      preserveProgress
+        ? "Switched to typing. Your captured answers are still here."
+        : "Text interview started. Review your answers before sharing them.",
+    );
     emitTalkformEvent("interview_mode_selected", { mode: "text", formId: config.id });
     emitTalkformEvent("interview_started", { mode: "text", formId: config.id });
     emitTalkformEvent("session_connected", { mode: "text", formId: config.id });
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => typedInputRef.current?.focus());
+    }
   }
 
   async function startOnboardingCall() {
@@ -530,7 +594,7 @@ export function AudioformWidget({
     emitTalkformEvent("interview_mode_selected", { mode: "voice", formId: config.id });
     emitTalkformEvent("interview_started", { mode: "voice", formId: config.id });
 
-    let stage = "microphone";
+    let stage: VoiceFailureStage = "microphone";
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error("This browser does not support microphone access. Continue with typing instead.");
@@ -550,6 +614,9 @@ export function AudioformWidget({
         if (permissionError instanceof DOMException && permissionError.name === "NotAllowedError") {
           throw new Error("Microphone access was denied. Allow it in your browser and try again, or switch to typing.");
         }
+        if (permissionError instanceof DOMException && permissionError.name === "NotFoundError") {
+          throw new Error("No microphone was found on this device. Continue with typing instead.");
+        }
         throw permissionError;
       }
 
@@ -559,10 +626,21 @@ export function AudioformWidget({
       }
       localStreamRef.current = stream;
 
+      if (pendingLeaseReleaseRef.current) {
+        await Promise.race([
+          pendingLeaseReleaseRef.current,
+          new Promise<void>((resolve) => setTimeout(resolve, 1_500)),
+        ]);
+        if (connectionToken !== connectionTokenRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+      }
+
       stage = "lease";
       const { lease } = await postJson<RealtimeLeaseResponse>(`${apiBasePath}/realtime/lease`, buildBootstrapRequest(config), "POST", realtimeHeaders);
       if (connectionToken !== connectionTokenRef.current) {
-        void fetch(`${apiBasePath}/realtime/${encodeURIComponent(lease.id)}`, { method: "DELETE", credentials: "same-origin", keepalive: true });
+        void fetch(`${apiBasePath}/realtime/${encodeURIComponent(lease.id)}`, { method: "DELETE", headers: realtimeHeaders, credentials: "same-origin", keepalive: true }).catch(() => undefined);
         return;
       }
       leaseRef.current = lease.id;
@@ -582,7 +660,12 @@ export function AudioformWidget({
         closeConnection("ended");
         setStatusMessage("The voice session ended. Your answers are still here; continue with typing or review them.");
       };
-      control.onerror = stopFromServer;
+      control.onerror = () => {
+        if (connectionToken !== connectionTokenRef.current) return;
+        if (control.readyState === EventSource.CLOSED) {
+          stopFromServer();
+        }
+      };
       control.addEventListener("ending", stopFromServer);
       control.addEventListener("ended", stopFromServer);
       deadlineTimerRef.current = setTimeout(stopFromServer, lease.maxDurationSeconds * 1000);
@@ -605,13 +688,24 @@ export function AudioformWidget({
         if (connectionToken !== connectionTokenRef.current) return;
         if (peerConnection.connectionState === "connected") {
           setConnectionState("live");
+          setVoiceFailure(null);
           setStatusMessage(hostedReview ? "Live. Listening and updating your answers." : "Live. Talkform is listening and syncing structured fields.");
           emitTalkformEvent("session_connected", { mode: "voice", formId: config.id });
         }
         if (peerConnection.connectionState === "failed") {
+          const classification = classifyVoiceFailure("connection", null);
           closeConnection("error");
-          setError("The live audio session dropped. Restart the form interview.");
-          emitTalkformEvent("session_failed", { mode: "voice", stage: "connection", formId: config.id });
+          setVoiceFailure((current) => ({
+            retryable: classification.retryable,
+            count: (current?.count ?? 0) + 1,
+          }));
+          setError("The live audio session dropped. Continue with typing or try voice again.");
+          emitTalkformEvent("session_failed", {
+            mode: "voice",
+            stage: "connection",
+            outcome: classification.outcome,
+            formId: config.id,
+          });
         }
         if (peerConnection.connectionState === "closed") {
           closeConnection("ended");
@@ -677,11 +771,21 @@ export function AudioformWidget({
       }
     } catch (startError) {
       if (connectionToken !== connectionTokenRef.current) return;
+      const classification = classifyVoiceFailure(stage, startError);
       closeConnection("error");
+      setVoiceFailure((current) => ({
+        retryable: classification.retryable,
+        count: (current?.count ?? 0) + 1,
+      }));
       const message = startError instanceof Error ? startError.message : (hostedReview ? "Unable to start the live call." : "Unable to start the Talkform call.");
       setError(message);
       setStatusMessage(message);
-      emitTalkformEvent("session_failed", { mode: "voice", stage, formId: config.id });
+      emitTalkformEvent("session_failed", {
+        mode: "voice",
+        stage,
+        outcome: classification.outcome,
+        formId: config.id,
+      });
     }
   }
 
@@ -694,6 +798,7 @@ export function AudioformWidget({
   function resetSession() {
     closeConnection("idle");
     resetInterviewData();
+    setVoiceFailure(null);
     setInterviewMode("unselected");
     interviewModeRef.current = "unselected";
     setSessionId(null);
@@ -954,7 +1059,7 @@ export function AudioformWidget({
                   <button
                     type="button"
                     className={voiceEnabled ? styles.ghostButton : styles.primaryButton}
-                    onClick={startTextInterview}
+                    onClick={() => startTextInterview(false)}
                     aria-describedby={!voiceEnabled ? "talkform-voice-unavailable" : undefined}
                     data-agent-action="start-text-interview"
                     data-testid="start-text-button"
@@ -1089,17 +1194,25 @@ export function AudioformWidget({
           {interviewMode !== "unselected" && <div className={styles.promptInputArea}>
             {connectionState === "error" ? (
               <div className={styles.startRow}>
-                {voiceEnabled && <button type="button" className={styles.primaryButton} onClick={startOnboardingCall}>Try voice again</button>}
-                <button type="button" className={voiceEnabled ? styles.ghostButton : styles.primaryButton} onClick={startTextInterview}>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => startTextInterview(true)}
+                  data-agent-action="switch-to-typing"
+                  data-testid="switch-to-typing-button"
+                >
                   {voiceEnabled ? "Switch to typing" : "Continue with typing"}
                 </button>
+                {voiceEnabled && (voiceFailure === null || (voiceFailure.retryable && voiceFailure.count < 2)) && (
+                  <button type="button" className={styles.ghostButton} onClick={startOnboardingCall}>Try voice again</button>
+                )}
               </div>
             ) : connectionState === "ended" ? (
               <div className={styles.startRow}>
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  onClick={interviewMode === "text" ? startTextInterview : startOnboardingCall}
+                  onClick={() => (interviewMode === "text" ? startTextInterview() : void startOnboardingCall())}
                 >
                   Start another
                 </button>
@@ -1115,6 +1228,7 @@ export function AudioformWidget({
                   Type your answer
                 </label>
                 <input
+                  ref={typedInputRef}
                   id="talkform-typed-answer"
                   className={styles.promptInput}
                   value={draftReply}
@@ -1136,7 +1250,7 @@ export function AudioformWidget({
                 </button>
                 <button type="button" className={styles.endButton} onClick={endOnboardingCall} data-agent-danger="true" data-agent-confirm="Ends the current interview session. Confirm with the user before ending." data-testid="end-interview-button">End</button>
                 {interviewMode === "voice" && isConnecting && (
-                  <button type="button" className={styles.ghostButton} onClick={startTextInterview}>Switch to typing</button>
+                  <button type="button" className={styles.ghostButton} onClick={() => startTextInterview(true)}>Switch to typing</button>
                 )}
               </form>
             )}

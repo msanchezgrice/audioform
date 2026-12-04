@@ -5,6 +5,7 @@ import {
   filterRespondentAnalyticsEvent,
   searchAttributionFromUrl,
   telemetryAllowed,
+  toGa4EventProperties,
 } from "./src/lib/analytics-client";
 
 const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?.trim();
@@ -24,7 +25,7 @@ const currentQaAttribution = () => {
 const ga4Capture = (event: string, properties: Record<string, string | number | boolean>) => {
   if (currentQaAttribution().qa_traffic) return;
   const gtag = (window as Window & { gtag?: (...args: unknown[]) => void }).gtag;
-  gtag?.("event", event, { ...properties, ...currentQaAttribution(), site_id: "talkform.ai" });
+  gtag?.("event", event, { ...toGa4EventProperties(properties), ...currentQaAttribution(), site_id: "talkform.ai" });
 };
 
 if (analyticsEnabled && token) {

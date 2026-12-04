@@ -1,8 +1,23 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { JsonLd } from "./_components/content";
+import { HomeHeroActions } from "@/components/home-hero-actions";
 import { LiveDemoShowcase } from "@/components/live-demo-showcase";
 import { MarketingVideo } from "@/components/marketing-video";
+import { createMetadata } from "@/lib/seo";
 import styles from "./site.module.css";
+
+export const metadata: Metadata = {
+  ...createMetadata({
+    title: "Talkform — Voice & Conversational Forms with Structured JSON",
+    description:
+      "Turn any form into a guided voice or text interview for humans and AI agents. Review every field and export clean structured JSON — free to start.",
+    path: "/",
+  }),
+  title: {
+    absolute: "Talkform — Voice & Conversational Forms with Structured JSON",
+  },
+};
 
 const homeFaqs = [
   { question: "What does Talkform do today?", answer: "Talkform gives AI agents a hosted handoff: register a workspace, ask a person to answer a focused text form, and retrieve reviewed JSON. Human-owned workspaces can optionally use capped voice; the public importer and demo remain available." },
@@ -16,30 +31,14 @@ export default function HomePage() {
     <main className={styles.page}>
       <section className={styles.hero}>
         <article className={styles.heroCard}>
-          <div className={styles.heroKicker}>Human input for AI agents</div>
+          <div className={styles.heroKicker}>Voice &amp; conversational forms for AI agents and teams</div>
           <h1>Your agent asks. A human answers. Get reviewed JSON.</h1>
           <p className={styles.lede}>
-            Give an agent a dependable handoff when the next step needs a person. Talkform
-            hosts a focused form, guides the response by text, and returns
-            structured answers after the person reviews them.
+            Turn any form into a guided voice or text interview. Talkform hosts the handoff,
+            collects structured fields one question at a time, and returns clean JSON after
+            the person reviews their answers.
           </p>
-          <div className={styles.heroActions}>
-            <Link href="/docs/getting-started" className={styles.primaryAction} data-agent-action="get-started-free" data-testid="cta-get-started-free">
-              Get started free
-            </Link>
-            <Link href="/dashboard" className={styles.secondaryAction} data-agent-action="open-human-workspace">
-              Open dashboard
-            </Link>
-            <Link href="/app" className={styles.secondaryAction} data-agent-action="try-demo" data-testid="cta-try-demo">
-              Try the demo
-            </Link>
-            <Link href="/import" className={styles.ghostAction} data-agent-action="import-form" data-testid="cta-import-form">
-              Import a form
-            </Link>
-            <Link href="/docs" className={styles.ghostAction} data-testid="cta-read-docs">
-              Read docs
-            </Link>
-          </div>
+          <HomeHeroActions />
         </article>
 
         <aside className={styles.setupPanel} aria-labelledby="setup-heading">

@@ -246,6 +246,93 @@ export function getCompanionSummary(summary: string) {
   return trimmed;
 }
 
+export type VoiceFailureStage = "microphone" | "lease" | "control" | "sdp" | "connection" | "realtime";
+
+export type VoiceFailureOutcome =
+  | "permission_denied"
+  | "no_microphone"
+  | "microphone_busy"
+  | "unsupported"
+  | "quota_exhausted"
+  | "unavailable"
+  | "lease_conflict"
+  | "lease_error"
+  | "control_timeout"
+  | "control_error"
+  | "sdp_error"
+  | "webrtc_failed"
+  | "realtime_error";
+
+export type VoiceFailureClassification = {
+  outcome: VoiceFailureOutcome;
+  retryable: boolean;
+  fallbackRecommended: boolean;
+};
+
+type FailureLike = {
+  name?: string;
+  message?: string;
+  status?: number;
+  reason?: string;
+};
+
+export function classifyVoiceFailure(
+  stage: VoiceFailureStage,
+  error: unknown,
+): VoiceFailureClassification {
+  const details: FailureLike = error && typeof error === "object" ? (error as FailureLike) : {};
+  const name = typeof details.name === "string" ? details.name : "";
+  const message = typeof details.message === "string" ? details.message : "";
+  const status = typeof details.status === "number" ? details.status : undefined;
+  const reason = typeof details.reason === "string" ? details.reason : "";
+
+  if (stage === "microphone") {
+    if (name === "NotAllowedError" || name === "PermissionDeniedError" || /permission|denied/i.test(message)) {
+      return { outcome: "permission_denied", retryable: true, fallbackRecommended: true };
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError" || /not found|no microphone/i.test(message)) {
+      return { outcome: "no_microphone", retryable: false, fallbackRecommended: true };
+    }
+    if (name === "NotReadableError" || name === "AbortError") {
+      return { outcome: "microphone_busy", retryable: true, fallbackRecommended: true };
+    }
+    return { outcome: "unsupported", retryable: false, fallbackRecommended: true };
+  }
+
+  if (stage === "lease") {
+    if (status === 429 || /exhausted|quota|limit|allowance/i.test(`${reason} ${message}`)) {
+      return { outcome: "quota_exhausted", retryable: false, fallbackRecommended: true };
+    }
+    if (status === 503 || status === 403 || /disabled|unavailable|voice_not_available/i.test(`${reason} ${message}`)) {
+      return { outcome: "unavailable", retryable: false, fallbackRecommended: true };
+    }
+    return { outcome: "lease_error", retryable: true, fallbackRecommended: true };
+  }
+
+  if (stage === "control") {
+    if (/could not connect|timed out|timeout/i.test(message)) {
+      return { outcome: "control_timeout", retryable: true, fallbackRecommended: true };
+    }
+    return { outcome: "control_error", retryable: true, fallbackRecommended: true };
+  }
+
+  if (stage === "sdp") {
+    if (status === 409) {
+      return { outcome: "lease_conflict", retryable: true, fallbackRecommended: true };
+    }
+    if (status === 503) {
+      return { outcome: "unavailable", retryable: false, fallbackRecommended: true };
+    }
+    return { outcome: "sdp_error", retryable: true, fallbackRecommended: true };
+  }
+
+  if (stage === "connection") {
+    return { outcome: "webrtc_failed", retryable: true, fallbackRecommended: true };
+  }
+
+  return { outcome: "realtime_error", retryable: true, fallbackRecommended: true };
+}
+
 export function buildLocalExport(
   config: AudioformConfig,
   result: AudioformSessionResult,

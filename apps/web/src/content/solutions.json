@@ -2,8 +2,8 @@
   {
     "slug": "voice-form",
     "query": "voice form",
-    "title": "Voice form: collect spoken answers as structured fields",
-    "description": "A practical guide to voice forms: what they are, when spoken answers help, how review and text fallback work, and how to try one safely in your browser.",
+    "title": "Voice form: collect spoken answers & export structured JSON",
+    "description": "Turn any form into a browser voice form with built-in text fallback. Respondents speak or type, review every field, and export clean JSON — try the free demo.",
     "templateId": "customer-feedback",
     "eyebrow": "Voice input with a reviewable result",
     "definition": "A voice form lets someone answer form questions by speaking instead of typing every response. A useful implementation does more than save a transcript: it maps each answer to an expected field, asks for missing details, and gives the respondent a chance to review or correct the result. Talkform keeps the public demo in the browser and offers an equivalent text path when voice is unavailable or unwanted.",
@@ -41,8 +41,8 @@
   {
     "slug": "conversational-forms",
     "query": "conversational forms",
-    "title": "Conversational forms: a field-by-field guide",
-    "description": "Learn how conversational forms turn a fixed schema into a guided voice or text interview, when follow-up questions help, and where ordinary forms remain better.",
+    "title": "What are conversational forms? Guide, examples & free demo",
+    "description": "See what conversational forms are, how they turn fixed fields into a guided voice or text interview with reviewable JSON output, and try a live browser demo.",
     "templateId": "lead-generation",
     "eyebrow": "A conversation backed by a schema",
     "definition": "Conversational forms present a form as a sequence of natural questions while still producing the named fields a downstream system expects. The conversation can acknowledge an answer, clarify a missing date or choice, and then show the structured record for review. The form schema remains the source of truth; the assistant should not invent fields, make eligibility decisions, or silently submit an answer the respondent has not checked.",
