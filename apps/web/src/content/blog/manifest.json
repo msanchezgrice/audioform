@@ -18,10 +18,10 @@
   },
   {
     "slug": "google-forms-to-voice-form",
-    "title": "Google Forms to Voice Form: A Field-by-Field Migration Playbook",
-    "description": "Learn which Google Forms concepts translate cleanly to a voice interview, what needs human review, and how to preserve a dependable structured result.",
+    "title": "Google Forms Voice Mode: Turn a Google Form Into a Voice Form",
+    "description": "Convert any public Google Form into a guided voice or text interview with reviewable JSON export. Includes a field-by-field mapping guide and free browser importer.",
     "publishedAt": "2026-07-12",
-    "updatedAt": "2026-07-12",
+    "updatedAt": "2026-12-07",
     "tags": ["form migration", "Google Forms", "implementation"],
     "related": ["typeform-to-voice-form", "openai-realtime-structured-extraction", "audio-form-privacy-security"],
     "references": [

@@ -276,6 +276,29 @@ type FailureLike = {
   reason?: string;
 };
 
+export const MIC_DENIED_STORAGE_KEY = "talkform:mic-denied:v1";
+
+type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function readMicPermissionDenied(storage?: StorageLike | null): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(MIC_DENIED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeMicPermissionDenied(storage: StorageLike | null | undefined, denied: boolean): void {
+  if (!storage) return;
+  try {
+    if (denied) storage.setItem(MIC_DENIED_STORAGE_KEY, "1");
+    else storage.removeItem(MIC_DENIED_STORAGE_KEY);
+  } catch {
+    // Ignore storage access restrictions (private browsing / sandboxed iframes).
+  }
+}
+
 export function classifyVoiceFailure(
   stage: VoiceFailureStage,
   error: unknown,
@@ -288,7 +311,7 @@ export function classifyVoiceFailure(
 
   if (stage === "microphone") {
     if (name === "NotAllowedError" || name === "PermissionDeniedError" || /permission|denied/i.test(message)) {
-      return { outcome: "permission_denied", retryable: true, fallbackRecommended: true };
+      return { outcome: "permission_denied", retryable: false, fallbackRecommended: true };
     }
     if (name === "NotFoundError" || name === "DevicesNotFoundError" || /not found|no microphone/i.test(message)) {
       return { outcome: "no_microphone", retryable: false, fallbackRecommended: true };

@@ -39,8 +39,10 @@ import {
   getPendingPromptQueue,
   getTranscriptResponses,
   getVisualPromptState,
+  readMicPermissionDenied,
   shouldClearLocalDraft,
   teardownRealtimeResources,
+  writeMicPermissionDenied,
   type VoiceFailureStage,
 } from "./AudioformWidget.helpers";
 import { emitTalkformEvent } from "./AudioformWidget.analytics";
@@ -192,6 +194,8 @@ export function AudioformWidget({
   );
   const [error, setError] = useState<string | null>(null);
   const [voiceFailure, setVoiceFailure] = useState<{ retryable: boolean; count: number } | null>(null);
+  const [micPermissionBlocked, setMicPermissionBlocked] = useState(false);
+  const [hasExported, setHasExported] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [values, setValues] = useState<AudioformFieldMap>(() => createEmptyValues(config));
@@ -233,6 +237,42 @@ export function AudioformWidget({
     if (!hostedReview || voiceEnabled || interviewMode !== "unselected") return;
     startTextInterview();
   }, [hostedReview, voiceEnabled, interviewMode]);
+
+  useEffect(() => {
+    if (!voiceEnabled || typeof window === "undefined") return;
+    const storage = (() => {
+      try { return window.sessionStorage; } catch { return null; }
+    })();
+    if (readMicPermissionDenied(storage)) {
+      setMicPermissionBlocked(true);
+    }
+    if (!navigator.permissions?.query) return;
+    let active = true;
+    let permissionStatus: PermissionStatus | null = null;
+    const syncState = (state: PermissionState) => {
+      if (!active) return;
+      if (state === "denied") {
+        setMicPermissionBlocked(true);
+        writeMicPermissionDenied(storage, true);
+      } else if (state === "granted") {
+        setMicPermissionBlocked(false);
+        writeMicPermissionDenied(storage, false);
+      }
+    };
+    void navigator.permissions
+      .query({ name: "microphone" as PermissionName })
+      .then((status) => {
+        if (!active) return;
+        permissionStatus = status;
+        syncState(status.state);
+        status.onchange = () => syncState(status.state);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (permissionStatus) permissionStatus.onchange = null;
+    };
+  }, [voiceEnabled]);
 
   const completion = useMemo(() => getCompletion(config, values), [config, values]);
   const missingFieldIds = completion.missingFieldIds;
@@ -525,6 +565,7 @@ export function AudioformWidget({
 
   function resetInterviewData() {
     setSubmitted(false);
+    setHasExported(false);
     setError(null);
     setLastStructuredUpdate(null);
     completedPromptTimeoutsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId));
@@ -601,6 +642,9 @@ export function AudioformWidget({
       }
 
       let stream: MediaStream;
+      const storage = (() => {
+        try { return typeof window !== "undefined" ? window.sessionStorage : null; } catch { return null; }
+      })();
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -608,11 +652,15 @@ export function AudioformWidget({
             noiseSuppression: true,
           },
         });
+        setMicPermissionBlocked(false);
+        writeMicPermissionDenied(storage, false);
         emitTalkformEvent("microphone_permission", { mode: "voice", outcome: "granted", formId: config.id });
       } catch (permissionError) {
         emitTalkformEvent("microphone_permission", { mode: "voice", outcome: "denied", formId: config.id });
         if (permissionError instanceof DOMException && permissionError.name === "NotAllowedError") {
-          throw new Error("Microphone access was denied. Allow it in your browser and try again, or switch to typing.");
+          setMicPermissionBlocked(true);
+          writeMicPermissionDenied(storage, true);
+          throw new Error("Microphone access is blocked in this browser. Continue with typing below, or allow microphone access in your address bar.");
         }
         if (permissionError instanceof DOMException && permissionError.name === "NotFoundError") {
           throw new Error("No microphone was found on this device. Continue with typing instead.");
@@ -938,6 +986,7 @@ export function AudioformWidget({
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
     setError(null);
+    setHasExported(true);
     setStatusMessage(`${format === "json" ? "JSON" : "Markdown"} export downloaded.`);
     emitTalkformEvent("result_exported", {
       mode: interviewMode === "text" ? "text" : "voice",
@@ -1051,25 +1100,35 @@ export function AudioformWidget({
                 </p>
                 )}
                 <div className={styles.preflightChoices}>
-                  {voiceEnabled && (
+                  {voiceEnabled && !micPermissionBlocked && (
                     <button type="button" className={styles.primaryButton} onClick={startOnboardingCall} data-agent-action="start-voice-interview" data-testid="start-voice-button">
                       Start with voice
                     </button>
                   )}
                   <button
                     type="button"
-                    className={voiceEnabled ? styles.ghostButton : styles.primaryButton}
+                    className={voiceEnabled && !micPermissionBlocked ? styles.ghostButton : styles.primaryButton}
                     onClick={() => startTextInterview(false)}
-                    aria-describedby={!voiceEnabled ? "talkform-voice-unavailable" : undefined}
+                    aria-describedby={!voiceEnabled ? "talkform-voice-unavailable" : micPermissionBlocked ? "talkform-mic-blocked" : undefined}
                     data-agent-action="start-text-interview"
                     data-testid="start-text-button"
                   >
                     Continue with typing
                   </button>
+                  {voiceEnabled && micPermissionBlocked && (
+                    <button type="button" className={styles.ghostButton} onClick={startOnboardingCall} data-agent-action="start-voice-interview" data-testid="start-voice-button">
+                      Start with voice
+                    </button>
+                  )}
                 </div>
                 {!voiceEnabled && (
                   <p id="talkform-voice-unavailable" className={styles.dataNotice} role="status">
                     Voice is unavailable right now. You can complete every question by typing.
+                  </p>
+                )}
+                {voiceEnabled && micPermissionBlocked && (
+                  <p id="talkform-mic-blocked" className={styles.dataNotice} role="status">
+                    Microphone access is blocked in this browser. Continue with typing, or allow microphone access in your address bar to use voice.
                   </p>
                 )}
                 <details className={styles.preflightDetails}>
@@ -1396,6 +1455,43 @@ export function AudioformWidget({
               Export MD
             </button>
           </div>}
+          {!hostedReview && !onComplete && (hasExported || completion.captured > 0) && (
+            <div className={styles.nextStepCard} data-testid="demo-conversion-nudge">
+              <p className={styles.nextStepCopy}>
+                {hasExported
+                  ? "Export downloaded. Ready to use Talkform on your own form?"
+                  : "Fields capture live. Try this on your own form or agent workflow."}
+              </p>
+              <div className={styles.nextStepLinks}>
+                <a
+                  href="/import"
+                  className={styles.nextStepLink}
+                  data-agent-action="import-form"
+                  data-testid="demo-nudge-import"
+                  onClick={() => emitTalkformEvent("conversion_clicked", {
+                    source: hasExported ? "post_export" : "live_demo_sidebar",
+                    destination: "import",
+                    formId: config.id,
+                  })}
+                >
+                  Import your form →
+                </a>
+                <a
+                  href="/dashboard"
+                  className={styles.nextStepLinkMuted}
+                  data-agent-action="open-human-workspace"
+                  data-testid="demo-nudge-dashboard"
+                  onClick={() => emitTalkformEvent("conversion_clicked", {
+                    source: hasExported ? "post_export" : "live_demo_sidebar",
+                    destination: "dashboard",
+                    formId: config.id,
+                  })}
+                >
+                  Get free API key
+                </a>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

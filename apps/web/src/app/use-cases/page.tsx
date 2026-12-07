@@ -7,8 +7,8 @@ import { absoluteUrl, createMetadata } from "@/lib/seo";
 import styles from "./use-cases.module.css";
 
 export const metadata: Metadata = createMetadata({
-  title: "Talkform use cases | Feedback, onboarding, and personalization",
-  description: "Replace rigid forms with guided voice interviews that collect richer context and return reviewed, structured data for the tools you already use.",
+  title: "Voice Form Use Cases: Feedback, Intake & Onboarding",
+  description: "See 11 voice and conversational form use cases—customer feedback, onboarding, lead intake, and user research—with live browser demos and reviewed JSON output.",
   path: "/use-cases",
 });
 

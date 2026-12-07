@@ -859,6 +859,50 @@
 
 .btnExportPrimary:hover { background: var(--tf-accent); border-color: var(--tf-accent); }
 
+.nextStepCard {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 12px;
+  border: 1px solid rgba(208, 90, 54, 0.22);
+  background: rgba(208, 90, 54, 0.045);
+}
+
+.nextStepCopy {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #2c2825;
+}
+
+.nextStepLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.nextStepLink {
+  color: var(--tf-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nextStepLink:hover {
+  text-decoration: underline;
+}
+
+.nextStepLinkMuted {
+  color: #5c554c;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nextStepLinkMuted:hover {
+  color: #2c2825;
+}
+
 .hosted .widget {
   min-height: min(720px, calc(100svh - 48px));
   border-radius: 24px;

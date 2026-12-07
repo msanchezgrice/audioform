@@ -14,6 +14,8 @@ import {
   getPendingPromptQueue,
   getTranscriptResponses,
   getVisualPromptState,
+  readMicPermissionDenied,
+  writeMicPermissionDenied,
 } from "./AudioformWidget.helpers";
 
 const TEST_CONFIG = {
@@ -280,7 +282,7 @@ test("coerceTypedAnswer validates email-like, URL, numeric, and multi-select fie
 test("classifyVoiceFailure maps voice errors to diagnostic outcomes and retryability", () => {
   assert.deepEqual(
     classifyVoiceFailure("microphone", { name: "NotAllowedError", message: "Permission denied" }),
-    { outcome: "permission_denied", retryable: true, fallbackRecommended: true },
+    { outcome: "permission_denied", retryable: false, fallbackRecommended: true },
   );
   assert.deepEqual(
     classifyVoiceFailure("microphone", { name: "NotFoundError", message: "Requested device not found" }),
@@ -306,4 +308,18 @@ test("classifyVoiceFailure maps voice errors to diagnostic outcomes and retryabi
     classifyVoiceFailure("connection", null),
     { outcome: "webrtc_failed", retryable: true, fallbackRecommended: true },
   );
+});
+
+test("mic permission denial state persists safely across template remounts", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value); },
+    removeItem: (key: string) => { store.delete(key); },
+  };
+  assert.equal(readMicPermissionDenied(storage), false);
+  writeMicPermissionDenied(storage, true);
+  assert.equal(readMicPermissionDenied(storage), true);
+  writeMicPermissionDenied(storage, false);
+  assert.equal(readMicPermissionDenied(storage), false);
 });
