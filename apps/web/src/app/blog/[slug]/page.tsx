@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { GoogleFormExample } from "@/components/google-form-example";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CardGrid, ContentCard, JsonLd, PageHero, Prose, TagLinks } from "../../_components/content";
@@ -62,6 +63,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         <p><time dateTime={post.publishedAt}>Published {post.publishedAt}</time> · Updated {post.updatedAt} · {post.readingMinutes} minute read</p>
         <TagLinks tags={post.tags} />
       </PageHero>
+      {slug === "google-forms-to-voice-form" && <GoogleFormExample voiceEnabled={process.env.TALKFORM_ENABLE_PUBLIC_REALTIME === "true"} />}
       <Prose>
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.content}</ReactMarkdown>
         <section aria-labelledby="references-heading">

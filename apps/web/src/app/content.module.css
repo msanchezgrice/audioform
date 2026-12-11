@@ -215,3 +215,8 @@
   .cardGrid, .facts { grid-template-columns: 1fr; }
   .ctaBand { align-items: flex-start; flex-direction: column; }
 }
+
+.exampleAnswers {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

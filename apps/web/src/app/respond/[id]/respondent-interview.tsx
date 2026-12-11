@@ -127,7 +127,8 @@ export function RespondentInterview({ id, voiceEnabled }: { id: string; voiceEna
           <section className={styles.done}>
             <p className={styles.from}>{branding.fromName || "Interview"}</p>
             <h1>Answers sent.</h1>
-            <p className={styles.copy}>You can close this page. The team that invited you can now read your reviewed answers.</p>
+            <p className={styles.copy}>The team that invited you can now read your reviewed answers.</p>
+            <a href="/dashboard?template=workshop-feedback" rel="noreferrer" referrerPolicy="no-referrer" data-testid="blank-template-link">Create your own interview from a blank template</a>
           </section>
         </div>
       </main>

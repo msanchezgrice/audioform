@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IMPORTED_DRAFT_KEY, readImportedDraft } from "@/lib/imported-draft";
+import { workshopFeedback } from "@/lib/workshop-feedback";
 import styles from "./workspace.module.css";
 
 type Project = { id: string; name: string; environment: string };
@@ -30,7 +32,7 @@ function formatStatus(status: string) {
   return statusLabels[status.toLowerCase()] ?? status.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export function ProjectDashboard() {
+export function ProjectDashboard({ imported = false, workshop = false }: { imported?: boolean; workshop?: boolean }) {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selected, setSelected] = useState("");
@@ -40,12 +42,23 @@ export function ProjectDashboard() {
   const [secret, setSecret] = useState("");
   const [claimKey, setClaimKey] = useState("");
   const [claimMessage, setClaimMessage] = useState("");
-  const [draft, setDraft] = useState(JSON.stringify(example, null, 2));
+  const [draft, setDraft] = useState(imported ? "" : JSON.stringify(workshop ? workshopFeedback : example, null, 2));
+  const [copied, setCopied] = useState(false);
   const [invite, setInvite] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const detailRequestRef = useRef(0);
   const handoffIdempotencyKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!imported) return;
+    try {
+      const config = readImportedDraft(window.sessionStorage);
+      if (!config) throw new Error("Missing draft");
+      setDraft(JSON.stringify(config, null, 2));
+    } catch {
+      setError("Your imported draft is unavailable in this tab. Return to the importer and choose Create a respondent link again.");
+    }
+  }, [imported]);
   const refresh = useCallback(async () => {
     const data = await api("/api/v1/projects");
     setProjects(data.projects);
@@ -72,6 +85,23 @@ export function ProjectDashboard() {
     setError("");
     setBusy(true);
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); } finally { setBusy(false); }
+  }
+
+  async function createRespondentLink() {
+    const config = JSON.parse(draft);
+    const idempotencyKey = handoffIdempotencyKeyRef.current ?? crypto.randomUUID();
+    handoffIdempotencyKeyRef.current = idempotencyKey;
+    const data = await api(`/api/v1/projects/${selected}/handoffs`, {
+      method: "POST",
+      body: JSON.stringify({ config, idempotencyKey }),
+    });
+    handoffIdempotencyKeyRef.current = null;
+    setCopied(false);
+    setInvite(data.respondentUrl);
+    if (imported) {
+      try { window.sessionStorage.removeItem(IMPORTED_DRAFT_KEY); } catch { /* The link was already created. */ }
+    }
+    await refreshDetail();
   }
 
   async function claimAgentWorkspace() {
@@ -145,11 +175,11 @@ export function ProjectDashboard() {
             <div className={styles.actionGrid}>
               <section className={`${styles.panel} ${styles.handoffPanel}`}>
                 <div className={styles.panelHeading}><div><p className={styles.sectionLabel}>Share a form</p><h2>Create a respondent link</h2></div><span className={styles.badge}>7 days</span></div>
-                <p className={styles.muted}>Paste a config, create a private link, and let the respondent review before submitting.</p>
+                <p className={styles.muted}>{imported ? "Your imported form is ready. Review its questions, then create a private link in the selected project." : "Review the form configuration, then create a private link for a respondent."}</p>
                 <label>Form configuration<textarea rows={8} value={draft} onChange={(e) => { handoffIdempotencyKeyRef.current = null; setDraft(e.target.value); }} spellCheck={false} /></label>
-                <button className={styles.primary} disabled={busy} data-testid="create-handoff" onClick={() => void act(async () => { const idempotencyKey = handoffIdempotencyKeyRef.current ?? crypto.randomUUID(); handoffIdempotencyKeyRef.current = idempotencyKey; const data = await api(`/api/v1/projects/${selected}/handoffs`, { method: "POST", body: JSON.stringify({ config: JSON.parse(draft), idempotencyKey }) }); handoffIdempotencyKeyRef.current = null; setInvite(data.respondentUrl); await refreshDetail(); })}>Create respondent link</button>
+                <button className={styles.primary} disabled={busy || !draft.trim()} data-testid="create-handoff" onClick={() => void act(createRespondentLink)}>Create respondent link</button>
                 <p className={styles.srOnly} role="status" aria-live="polite" aria-atomic="true">{invite ? "Respondent link created. It is ready to copy or open." : ""}</p>
-                {invite && <div className={styles.success}><strong>Link ready to share</strong><p className={styles.muted}>The respondent reviews and submits their answers before the result is available.</p><code className={styles.code}>{invite}</code><div className={styles.row}><button onClick={() => void act(async () => navigator.clipboard.writeText(invite))}>Copy link</button><a href={invite} target="_blank" rel="noreferrer">Open interview ↗</a></div></div>}
+                {invite && <div className={styles.success}><strong>Link ready to share</strong><p className={styles.muted}>The respondent reviews and submits their answers before the result is available.</p><code className={styles.code}>{invite}</code><div className={styles.row}><button onClick={() => void act(async () => { await navigator.clipboard.writeText(invite); setCopied(true); })}>{copied ? "Copied" : "Copy link"}</button><a href={invite} target="_blank" rel="noreferrer">Open interview ↗</a></div></div>}
               </section>
               <section className={`${styles.panel} ${styles.keyPanel}`}>
                 <div className={styles.panelHeading}><div><p className={styles.sectionLabel}>Machine access</p><h2>API keys</h2></div><button disabled={busy} data-testid="create-api-key" onClick={() => void act(async () => { const data = await api(`/api/v1/projects/${selected}/keys`, { method: "POST", body: JSON.stringify({ name: "Agent key" }) }); setSecret(data.secret); await refreshDetail(); })}>Create key</button></div>
@@ -164,7 +194,7 @@ export function ProjectDashboard() {
               <div className={styles.panelHeading}><div><p className={styles.sectionLabel}>Activity</p><h2>Recent handoffs</h2></div><button onClick={() => void act(refreshDetail)}>Refresh</button></div>
               {detail.recentHandoffs.length ? <div className={styles.handoffList}>{detail.recentHandoffs.map((handoff) => <div className={styles.handoffRow} key={handoff.id}><span><code>{handoff.id}</code>{handoff.createdAt && <small>{new Date(handoff.createdAt).toLocaleDateString()}</small>}</span><span className={styles.status}>{formatStatus(handoff.status)}</span></div>)}</div> : <p className={styles.muted}>Your first respondent link will appear here.</p>}
             </section>
-          </> : <section className={`${styles.panel} ${styles.emptyState}`}><p className={styles.sectionLabel}>Start here</p><h2>{selected ? "Loading project…" : "Create your first project"}</h2><p className={styles.muted}>A project keeps your API keys, handoff links, and usage together. Use the project rail to begin.</p></section>}
+          </> : <section className={`${styles.panel} ${styles.emptyState}`}><p className={styles.sectionLabel}>Start here</p><h2>{selected ? "Loading project…" : "Create your first project"}</h2><p className={styles.muted}>{imported && draft ? "Your imported form is here. Create or choose a project, then make its respondent link." : "A project keeps your API keys, handoff links, and usage together. Use the project rail to begin."}</p></section>}
         </div>
       </div>
     </main>

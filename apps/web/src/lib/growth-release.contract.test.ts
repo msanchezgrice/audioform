@@ -51,8 +51,8 @@ test("the importer is a free converter with a direct free-project action", () =>
   const page = read("src/app/import/page.tsx");
   const workbench = read("src/components/import-workbench.tsx");
   assert.match(page, /Free conversational form converter/i);
-  assert.match(workbench, /href="\/dashboard"/);
-  assert.match(workbench, /Get started free/i);
+  assert.match(workbench, /router\.push\("\/dashboard\?draft=import"\)/);
+  assert.match(workbench, /Create a respondent link/i);
 });
 
 test("high-intent solution pages embed measured video and free-project actions", () => {
