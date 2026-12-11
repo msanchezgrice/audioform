@@ -262,9 +262,7 @@ export function sourceToAudioformConfig(source: ImportedSourceForm): AudioformCo
   return {
     id: makeImportedConfigId(source.title || "imported-form"),
     title: source.title || "Imported form",
-    description:
-      source.description ||
-      `Imported from ${providerLabel(source.provider)} using ${source.strategyUsed}. Review the draft before launching Talkform.`,
+    description: source.description,
     instructions:
       source.sourceLogic.summary.length > 0
         ? "Keep the tone practical. Preserve the source question order where it makes sense, and note that imported branching logic is reference-only in this draft."
@@ -1383,21 +1381,6 @@ function safeParseUrl(value: string) {
     return new URL(value);
   } catch {
     return null;
-  }
-}
-
-function providerLabel(provider: ImportProvider) {
-  switch (provider) {
-    case "google-forms":
-      return "Google Forms";
-    case "hubspot":
-      return "HubSpot";
-    case "jotform":
-      return "Jotform";
-    case "typeform":
-      return "Typeform";
-    default:
-      return "the source form";
   }
 }
 
