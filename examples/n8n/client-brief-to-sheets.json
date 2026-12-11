@@ -1,0 +1,479 @@
+{
+  "name": "Collect reviewed client briefs with Talkform and Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "talkform-client-brief",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "67f2c460-a36e-5798-9929-6cbe4a0f0741",
+      "name": "Start client brief",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2d0e02f3-8594-46c7-aff3-dc890ff2d2b8"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.talkform.ai/api/v1/handoffs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Talkform-SDK",
+              "value": "n8n-client-brief"
+            },
+            {
+              "name": "X-Talkform-SDK-Version",
+              "value": "1.0.0"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.body.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"config\": {\n    \"id\": \"client-project-brief\",\n    \"title\": \"Client project brief\",\n    \"mode\": \"voice\",\n    \"branding\": {\n      \"fromName\": \"Project team\",\n      \"purpose\": \"Prepare a project brief for our kickoff.\"\n    },\n    \"fields\": [\n      {\n        \"id\": \"goal\",\n        \"label\": \"Project goal\",\n        \"type\": \"long_text\",\n        \"required\": true,\n        \"promptTitle\": \"What outcome should this project achieve?\",\n        \"promptDetail\": \"Ask for the business outcome.\"\n      },\n      {\n        \"id\": \"deliverables\",\n        \"label\": \"Deliverables\",\n        \"type\": \"long_text\",\n        \"required\": true,\n        \"promptTitle\": \"What should we deliver?\",\n        \"promptDetail\": \"Capture the requested deliverables.\"\n      },\n      {\n        \"id\": \"deadline\",\n        \"label\": \"Deadline\",\n        \"type\": \"long_text\",\n        \"required\": true,\n        \"promptTitle\": \"What deadline or timing should we plan around?\",\n        \"promptDetail\": \"Accept an approximate date or a flexible timeline.\"\n      },\n      {\n        \"id\": \"constraints\",\n        \"label\": \"Constraints\",\n        \"type\": \"long_text\",\n        \"required\": false,\n        \"promptTitle\": \"Are there any requirements or constraints?\",\n        \"promptDetail\": \"Capture budget, technical or approval constraints if offered.\"\n      }\n    ]\n  }\n}",
+        "options": {}
+      },
+      "id": "265bac06-6e2a-573a-a51c-f5aa75c7c3e8",
+      "name": "Create private interview",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { handoffId: $json.id, respondentUrl: $json.respondentUrl, expiresAt: $json.expiresAt } }}",
+        "options": {
+          "responseCode": 201,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d5644935-e643-5f11-8a63-22ec45c3b354",
+      "name": "Return interview link",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "minutes"
+      },
+      "id": "12f57e0d-5344-5345-b80e-e2b1f377aff9",
+      "name": "Wait ten minutes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "a512ec71-39fa-465f-91af-7e926751d009"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.talkform.ai/api/v1/handoffs/{{ $('Create private interview').first(0, 0).json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Talkform-SDK",
+              "value": "n8n-client-brief"
+            },
+            {
+              "name": "X-Talkform-SDK-Version",
+              "value": "1.0.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b7e8d79c-c7eb-5f42-b758-259f064b519b",
+      "name": "Check interview status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "96dd84ef-d964-4651-9933-02a27cdf5f4a",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d2c3b2c1-07bd-57bb-a222-3cd2ba71ed73",
+      "name": "Client submitted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9641d9c7-2bd7-4917-af12-51e0fadc9f42",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "pending",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "203b31c6-7e04-5fb7-bafb-74410bfcc510",
+      "name": "Still pending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://www.talkform.ai/api/v1/handoffs/{{ $('Create private interview').first(0, 0).json.id }}/result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Talkform-SDK",
+              "value": "n8n-client-brief"
+            },
+            {
+              "name": "X-Talkform-SDK-Version",
+              "value": "1.0.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "17456802-caff-50c9-b169-8e12ca498a61",
+      "name": "Get reviewed brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Client briefs",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "handoffId": "={{ $json.sessionId }}",
+            "submittedAt": "={{ $json.metadata.completedAt }}",
+            "goal": "={{ $json.fields.goal ?? '' }}",
+            "deliverables": "={{ $json.fields.deliverables ?? '' }}",
+            "deadline": "={{ $json.fields.deadline ?? '' }}",
+            "constraints": "={{ $json.fields.constraints ?? '' }}"
+          },
+          "matchingColumns": [
+            "handoffId"
+          ],
+          "schema": [
+            {
+              "id": "handoffId",
+              "displayName": "handoffId",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submittedAt",
+              "displayName": "submittedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "goal",
+              "displayName": "goal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "deliverables",
+              "displayName": "deliverables",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "deadline",
+              "displayName": "deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "constraints",
+              "displayName": "constraints",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "id": "5589dc1a-5ecd-532c-ae26-bf6ca94ed7b4",
+      "name": "Save client brief",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        1540,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Collect a client brief in Google Sheets\nCreate a Talkform project and a Sheets tab named **Client briefs**. Add the headers `handoffId`, `submittedAt`, `goal`, `deliverables`, `deadline` and `constraints`. Select the spreadsheet and Google credential in **Save client brief**. Assign your Talkform Bearer header credential to the three HTTP Request nodes.",
+        "width": 680,
+        "height": 230
+      },
+      "id": "99700e3d-7b05-551b-a38a-2e9d294e0725",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -30,
+        -350
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Request an interview link\nProtect **Start client brief** with its own Header Auth credential. POST a JSON body containing a unique `requestId` (8\u2013128 printable characters without spaces). Your CRM or intake service receives a private respondent link. Share the complete link only with the intended client.",
+        "width": 590,
+        "height": 210
+      },
+      "id": "0e2ea345-f0a6-5685-a0a8-f22d9cd82c43",
+      "name": "Start a brief",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -30,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Deliver reviewed answers\nThe client speaks or types and reviews their answers. Every ten minutes the workflow checks whether the brief was submitted. Completed briefs are written to Sheets using the handoff ID as the matching column. Expired and deleted interviews end without writing a row.",
+        "width": 670,
+        "height": 200
+      },
+      "id": "aa8654ee-4d33-5de9-b602-73c4f3106e08",
+      "name": "Review and delivery",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        880,
+        -350
+      ]
+    }
+  ],
+  "connections": {
+    "Start client brief": {
+      "main": [
+        [
+          {
+            "node": "Create private interview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create private interview": {
+      "main": [
+        [
+          {
+            "node": "Return interview link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Return interview link": {
+      "main": [
+        [
+          {
+            "node": "Wait ten minutes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait ten minutes": {
+      "main": [
+        [
+          {
+            "node": "Check interview status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check interview status": {
+      "main": [
+        [
+          {
+            "node": "Client submitted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client submitted?": {
+      "main": [
+        [
+          {
+            "node": "Get reviewed brief",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Still pending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still pending?": {
+      "main": [
+        [
+          {
+            "node": "Wait ten minutes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Get reviewed brief": {
+      "main": [
+        [
+          {
+            "node": "Save client brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
