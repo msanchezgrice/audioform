@@ -22,10 +22,10 @@
       "active_keys_per_project": 5,
       "respondent_link_days": 7,
       "completed_result_days": 7,
-      "voice_eligible": false,
+      "voice_eligible": true,
       "registrations_per_address_per_day": 3
     },
-    "human_claim": "Requires the existing machine Bearer key and a signed-in Clerk owner; enables human-owned project limits and optional voice."
+    "human_claim": "A signed-in Clerk owner can claim the workspace with its existing machine Bearer key to raise the daily handoff limit to 100."
   },
   "schemas": [
     "https://www.talkform.ai/schemas/audioform-config.json",

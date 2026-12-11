@@ -18,7 +18,7 @@ curl --fail --proto '=https' --tlsv1.2 \
 
 2. Save the returned `secret` immediately in a trusted server or agent secret store. The `201` response includes the machine registration, project, key, one-time secret, limits, and URLs. It reports `ownerKind: machine`, `verifiedHuman: false`, `textHandoffsPerDay: 10`, `activeKeysPerProject: 5`, seven-day invite and result windows, and `voiceEligible: true`. No email or Clerk user is created.
 3. Keep the project key server-side. Send it as `Authorization: Bearer <project-key>`; never put it in browser code or a `NEXT_PUBLIC_` variable. Create a handoff with `POST /api/v1/handoffs`, providing an `AudioformConfig` and a unique `idempotencyKey`. See the [HTTP API guide](/docs/http-api) for the request shape.
-4. Send the returned `shareText` (or `respondentUrl`) to the person. The hosted page shows who the interview is from and what it is for when you set `config.branding`. They answer in text, then review and explicitly submit the structured values. Hosted voice becomes available only after the optional human claim described below.
+4. Send the returned `shareText` (or `respondentUrl`) to the person. The hosted page shows who the interview is from and what it is for when you set `config.branding`. They can answer by voice or text, then review and explicitly submit the structured values. Set `config.mode` to `"text"` for a written interview. Voice uses shared capacity.
 5. Configure a signed `handoff.completed` webhook for push delivery, or poll `GET /api/v1/handoffs/:id/result` from your worker every 10 seconds or slower. A pending handoff returns `409`; an expired result returns `410`. The respondent link and completed-result access last seven days. New handoffs also observe shared fair-use capacity of 1,000 per UTC day; idempotent retries do not consume capacity. See the [webhook receiver guide](/docs/python-webhook-receiver) for a standard-library example.
 
 If the registration response is lost, do not expect a retry to replay the secret. Reusing the same idempotency key, even after a network change, returns `409 registration_exists` with non-secret identifiers. Use a fresh idempotency key only when you need a new registration; registration is limited to three successful registrations per address per day.
@@ -26,7 +26,7 @@ If the registration response is lost, do not expect a retry to replay the secret
 ## Human-owned project
 
 1. Open [the dashboard](https://www.talkform.ai/dashboard), sign in with Clerk, create a free project, and create a project API key. No payment or business email is required.
-2. A signed-in human can claim an existing machine workspace with its project key. The claim makes the project eligible for the human-owned project limit and optional voice; it does not replay or replace the machine secret.
+2. A signed-in human can claim an existing machine workspace with its project key. The claim raises the project’s daily handoff limit to 100. The existing project key stays valid.
 3. Human-owned projects can create up to 100 hosted text handoffs per day. Respondent links and completed-result access last seven days.
 
 Run the [Python example](/docs/python-example) for a complete script, or follow the [hosted MCP walkthrough](/docs/mcp) to register an agent and create or retrieve a handoff through agent tools.

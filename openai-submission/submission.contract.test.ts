@@ -54,7 +54,7 @@ test("submission listing is complete, public, English-first, and uses the produc
   assert.ok(submission.app.shortDescription.length >= 30);
   assert.ok(submission.app.longDescription.length >= 100);
   assert.deepEqual(submission.app.locales, { supported: ["en"], fallback: "en" });
-  assert.equal(submission.app.urls.mcp, "https://www.talkform.ai/api/mcp");
+  assert.equal(submission.app.urls.mcp, "https://www.talkform.ai/api/mcp/public");
   assert.equal(submission.app.urls.support, "https://www.talkform.ai/contact");
 
   for (const url of Object.values(submission.app.urls)) {

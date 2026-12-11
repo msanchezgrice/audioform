@@ -298,12 +298,67 @@ test("hosted respond consent starts a text interview and submits reviewed answer
     await page.getByTestId("submit-reviewed-answers").click();
     await page.getByRole("heading", { name: "Answers sent." }).waitFor();
 
+    assert.equal(await page.getByTestId("blank-template-link").getAttribute("href"), "/dashboard?template=workshop-feedback");
+    assert.equal(await page.getByTestId("blank-template-link").getAttribute("referrerpolicy"), "no-referrer");
     assert.equal(posted.length, 1);
     assert.equal(posted[0].token, token);
     const payload = JSON.parse(posted[0].body);
     assert.equal(payload.mode, "text");
     assert.equal(payload.values.goal, "Ship the white-label respond page");
     assert.deepEqual(runtimeErrors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Google Forms guide collects three answers locally and hands off only the edited import", browserTestOptions, async () => {
+  requireBrowser();
+  const browser = await chromium.launch({ executablePath, headless: true });
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${baseUrl}/blog/google-forms-to-voice-form`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Try the interview" }).click();
+    await page.getByRole("button", { name: "Continue with typing" }).click();
+    const answers = ["Synthetic workshop", "4", "More examples"];
+    for (const [index, value] of answers.entries()) {
+      const input = page.getByLabel("Type your answer");
+      await input.fill(value);
+      await input.press("Enter");
+      await page.getByText(`${index + 1} of 3`, { exact: true }).waitFor();
+      if (index === 0) {
+        await input.fill("4");
+        await page.getByTestId("end-interview-button").click();
+        await page.getByTestId("resume-typing-button").click();
+        assert.equal(await input.inputValue(), "4");
+        assert.equal(JSON.parse(await page.getByTestId("guide-answers").textContent()).workshop, answers[0]);
+      }
+    }
+    await page.getByTestId("guide-answers").filter({ hasText: answers[2] }).waitFor();
+    assert.deepEqual(JSON.parse(await page.getByTestId("guide-answers").textContent()), {
+      workshop: answers[0], rating: 4, improvement: answers[2],
+    });
+
+    await page.route("**/api/import/url", route => route.fulfill({ json: {
+      ok: true, provider: "google-forms", strategyUsed: "google-forms", completeness: 1,
+      source: { title: "Feedback form", questions: [{ id: "notes", prompt: "Your notes?", required: true, type: "text" }], warnings: [] },
+      sourceLogic: { summary: [] }, warnings: [],
+      suggestedConfig: { id: "test-import", title: "Feedback form", fields: [{ id: "notes", type: "text", required: true, label: "Notes", promptTitle: "Your notes?", promptDetail: "Ask for notes." }] },
+    }}));
+    await page.getByTestId("import-url-input").fill("https://docs.google.com/forms/d/e/synthetic/viewform");
+    await page.getByTestId("import-submit-button").click();
+    const title = page.getByLabel("Title", { exact: true });
+    await title.fill("Edited form title");
+    // The test build has no Clerk credentials. Return a real same-origin landing document.
+    await page.route(url => url.pathname === "/dashboard", route => route.fulfill({
+      contentType: "text/html", body: "<main>Workspace test destination</main>",
+    }));
+    await page.getByTestId("share-imported-draft").click();
+    await page.getByText("Workspace test destination").waitFor();
+    assert.equal(new URL(page.url()).search, "?draft=import");
+    const stored = await page.evaluate(() => sessionStorage.getItem("talkform:imported-draft:v1"));
+    assert.equal(JSON.parse(stored).title, "Edited form title");
+    assert.deepEqual(JSON.parse(stored).fields.map(field => field.id), ["notes"]);
+    assert.doesNotMatch(stored, /Synthetic workshop|More examples|viewform/);
   } finally {
     await browser.close();
   }

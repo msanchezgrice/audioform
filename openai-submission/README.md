@@ -4,7 +4,7 @@ This directory is the review package for the production Talkform ChatGPT app.
 
 ## Production surfaces
 
-- MCP endpoint: `https://www.talkform.ai/api/mcp`
+- MCP endpoint: `https://www.talkform.ai/api/mcp/public`
 - Website: `https://www.talkform.ai/`
 - Support: `https://www.talkform.ai/contact`
 - Privacy: `https://www.talkform.ai/privacy`
@@ -34,7 +34,7 @@ Until the real token is available, that route intentionally returns 404. Do not 
 ## Release checklist
 
 1. Apply all checked-in Postgres migrations and set a 32-byte-or-longer `TALKFORM_LIMITER_PEPPER` in Vercel Production.
-2. Verify `GET /api/mcp` returns 405 with `Allow: POST`.
+2. Verify `GET /api/mcp/public` returns 405 with `Allow: POST`.
 3. Initialize the MCP connection and verify `tools/list` returns exactly the three declared public tools.
 4. Run all eight test cases in ChatGPT on web and mobile.
 5. Confirm the widget renders at narrow and wide widths with no horizontal overflow, console errors, network egress, external links, or commerce surface.

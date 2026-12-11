@@ -2,7 +2,8 @@
 
 import { startTransition, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { IMPORTED_DRAFT_KEY } from "@/lib/imported-draft";
 import { audioformConfigSchema, type AudioformConfig, type AudioformField, type AudioformFieldType } from "@talkform/core";
 import { emitTalkformEvent } from "@talkform/react";
 import { AudioformClient } from "@/components/audioform-client";
@@ -40,6 +41,7 @@ type ImportApiResponse = {
 };
 
 type ImportWorkbenchProps = {
+  embedded?: boolean;
   vendorUrl?: string;
 };
 
@@ -101,7 +103,11 @@ function parseOptions(value: string) {
     });
 }
 
-export function ImportWorkbench({ vendorUrl = "" }: ImportWorkbenchProps) {
+export function ImportWorkbench({ vendorUrl = "", embedded = false }: ImportWorkbenchProps) {
+  const router = useRouter();
+  const Wrapper = embedded ? "section" : "main";
+  const Heading = embedded ? "h2" : "h1";
+  const [shareError, setShareError] = useState("");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -177,6 +183,22 @@ export function ImportWorkbench({ vendorUrl = "" }: ImportWorkbenchProps) {
     }
   }
 
+  function shareDraft() {
+    const parsed = audioformConfigSchema.safeParse(draftConfig);
+    if (!parsed.success) {
+      setShareError(parsed.error.issues[0]?.message ?? "Review your draft before sharing.");
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(IMPORTED_DRAFT_KEY, JSON.stringify(parsed.data));
+    } catch {
+      setShareError("Allow tab storage in this browser to carry your edited form into your project.");
+      return;
+    }
+    emitTalkformEvent("conversion_clicked", { source: "import_success", destination: "/dashboard", plan: "free" });
+    router.push("/dashboard?draft=import");
+  }
+
   function launchPreview() {
     if (!draftConfig) {
       setError("Import a form before launching the preview.");
@@ -196,14 +218,13 @@ export function ImportWorkbench({ vendorUrl = "" }: ImportWorkbenchProps) {
   }
 
   return (
-    <main className={styles.page}>
+    <Wrapper className={styles.page}>
       <section className={styles.hero}>
         <div className={styles.heroCopy}>
           <div className={styles.eyebrow}>Free conversational form converter</div>
-          <h1>Turn a public form into a guided voice or text interview.</h1>
+          <Heading>{embedded ? "Convert your own Google Form" : "Turn a public form into a guided voice or text interview."}</Heading>
           <p>
-            The importer tries structured adapters first, then static HTML, embedded payloads, iframe discovery,
-            rendered DOM parsing, and finally Playwright if the page needs a browser.
+            Paste a public responder link. Review the questions and choices, edit the draft, then create a link for your first respondent.
           </p>
         </div>
 
@@ -216,7 +237,7 @@ export function ImportWorkbench({ vendorUrl = "" }: ImportWorkbenchProps) {
             name="import-url"
             type="url"
             className={styles.urlInput}
-            placeholder="https://form.typeform.com/to/..."
+            placeholder={embedded ? "https://docs.google.com/forms/d/e/…/viewform" : "https://form.typeform.com/to/..."}
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             required
@@ -529,22 +550,18 @@ export function ImportWorkbench({ vendorUrl = "" }: ImportWorkbenchProps) {
               <div className={styles.eyebrow}>Your converted draft is ready</div>
               <h2>Continue with a free project</h2>
               <p>
-                Keep the draft, share bounded text handoffs, and add optional voice from your Talkform dashboard.
+                Choose a project for this draft, then create and copy a private link.
               </p>
             </div>
             <div className={styles.commercialActions}>
-              <Link
-                href="/dashboard"
-                className={styles.primaryAction}
-                onClick={() => emitTalkformEvent("conversion_clicked", { source: "import_success", destination: "/dashboard", plan: "free" })}
-                data-agent-action="get-started-free"
-              >
-                Get started free
-              </Link>
+              <button type="button" onClick={shareDraft} className={styles.primaryAction} data-agent-action="get-started-free" data-testid="share-imported-draft">
+                Create a respondent link
+              </button>
+              {shareError && <p role="alert">{shareError}</p>}
             </div>
           </aside>
         </>
       ) : null}
-    </main>
+    </Wrapper>
   );
 }

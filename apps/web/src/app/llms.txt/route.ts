@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 const body = `# Talkform
 
-> Talkform gives AI agents a human handoff: an agent registers a workspace, asks a person to answer a focused form, and receives reviewed structured JSON. Text is the dependable default; optional voice is available only in a verified human workspace. It ships as a React widget, an HTTP API, a CLI, and an MCP server.
+> Talkform gives AI agents a human handoff: an agent registers a workspace, asks a person to answer a focused form, and receives reviewed structured JSON. Hosted handoffs default to voice and support typing. Set mode to "text" for a written interview. Agent and human workspaces share voice capacity. It ships as a React widget, an HTTP API, a CLI, and an MCP server.
 
 ## Docs
 

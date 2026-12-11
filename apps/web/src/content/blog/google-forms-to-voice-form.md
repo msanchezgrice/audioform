@@ -1,6 +1,6 @@
 # Google Forms to voice form: a field-by-field migration playbook
 
-Google Forms is popular because a form can be assembled quickly, shared with a link, and connected to familiar Workspace tools. A voice interview changes the interaction but should not erase that operational clarity. The migration should preserve what each question means, which answers are valid, where consent appears, and how a reviewer can reconcile the result.
+Copy the public responder link from Google Forms and paste it into the [Talkform importer](/import). Review the detected questions and choices, check any warnings about unsupported fields, then preview the draft. Your original form and its responses stay in Google Forms.
 
 Talkform can start from a public responder URL, produce an editable draft, guide a browser-based audio interview, and export structured JSON. It does not edit the Google Form, read private Workspace content without authorization, or automatically write responses back to Sheets. Those limits make the migration safer to reason about: the imported draft is a proposed translation that must be reviewed.
 
