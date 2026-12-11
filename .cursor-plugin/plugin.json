@@ -1,0 +1,10 @@
+{
+  "name": "talkform",
+  "displayName": "Talkform",
+  "version": "1.0.0",
+  "description": "Collect the missing details for a project brief through a shareable voice or text interview.",
+  "author": { "name": "Talkform" },
+  "homepage": "https://www.talkform.ai/",
+  "repository": "https://github.com/msanchezgrice/audioform",
+  "keywords": ["interview", "project-brief", "forms", "mcp"]
+}

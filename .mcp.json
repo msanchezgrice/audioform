@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "talkform": {
+      "url": "https://www.talkform.ai/api/mcp"
+    }
+  }
+}
