@@ -333,6 +333,7 @@ test("Google Forms guide collects three answers locally and hands off only the e
         assert.equal(JSON.parse(await page.getByTestId("guide-answers").textContent()).workshop, answers[0]);
       }
     }
+    await page.getByTestId("guide-answers").filter({ hasText: answers[2] }).waitFor();
     assert.deepEqual(JSON.parse(await page.getByTestId("guide-answers").textContent()), {
       workshop: answers[0], rating: 4, improvement: answers[2],
     });
