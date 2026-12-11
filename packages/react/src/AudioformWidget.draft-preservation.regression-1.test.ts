@@ -29,3 +29,11 @@ test("sidebar corrections preserve drafts for a different active question", asyn
   assert.match(widgetSource, /shouldClearLocalDraft\(field\.id, activeMissingFieldId, nextActiveFieldId\)/);
   assert.match(widgetSource, /if \(isAnsweringActiveField\) setDraftReply\(""\);/);
 });
+
+test("voice disconnect recovery continues the existing interview", () => {
+  assert.match(widgetSource, /const stopFromServer = [\s\S]*?closeConnection\("ended"\)/);
+  assert.match(widgetSource, /onClick=\{\(\) => startTextInterview\(true\)\} data-agent-action="resume-typing"/);
+  assert.match(widgetSource, /startOnboardingCall\(true\)\}>Try voice again/);
+  assert.match(widgetSource, /if \(!preserveProgress\) setSessionId/);
+  assert.match(widgetSource, /if \(!preserveProgress\) emitTalkformEvent\("interview_started", \{ mode: "voice"/);
+});

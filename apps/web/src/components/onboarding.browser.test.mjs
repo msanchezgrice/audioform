@@ -325,6 +325,13 @@ test("Google Forms guide collects three answers locally and hands off only the e
       await input.fill(value);
       await input.press("Enter");
       await page.getByText(`${index + 1} of 3`, { exact: true }).waitFor();
+      if (index === 0) {
+        await input.fill("4");
+        await page.getByTestId("end-interview-button").click();
+        await page.getByTestId("resume-typing-button").click();
+        assert.equal(await input.inputValue(), "4");
+        assert.equal(JSON.parse(await page.getByTestId("guide-answers").textContent()).workshop, answers[0]);
+      }
     }
     assert.deepEqual(JSON.parse(await page.getByTestId("guide-answers").textContent()), {
       workshop: answers[0], rating: 4, improvement: answers[2],

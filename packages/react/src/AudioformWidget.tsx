@@ -607,17 +607,23 @@ export function AudioformWidget({
         : "Text interview started. Review your answers before sharing them.",
     );
     emitTalkformEvent("interview_mode_selected", { mode: "text", formId: config.id });
-    emitTalkformEvent("interview_started", { mode: "text", formId: config.id });
+    if (!preserveProgress) emitTalkformEvent("interview_started", { mode: "text", formId: config.id });
     emitTalkformEvent("session_connected", { mode: "text", formId: config.id });
     if (typeof window !== "undefined") {
       window.requestAnimationFrame(() => typedInputRef.current?.focus());
     }
   }
 
-  async function startOnboardingCall() {
+  async function startOnboardingCall(preserveProgress = false) {
     closeConnection("idle");
     const connectionToken = connectionTokenRef.current;
-    resetInterviewData();
+    if (preserveProgress) {
+      setError(null);
+      setCurrentHostQuestion(null);
+      pendingInputSourceRef.current = null;
+    } else {
+      resetInterviewData();
+    }
 
     if (!voiceEnabled) {
       setInterviewMode("unselected");
@@ -629,11 +635,11 @@ export function AudioformWidget({
 
     setInterviewMode("voice");
     interviewModeRef.current = "voice";
-    setSessionId(`local_${crypto.randomUUID()}`);
+    if (!preserveProgress) setSessionId(`local_${crypto.randomUUID()}`);
     setStatusMessage("Connecting microphone, realtime voice, and structured field capture.");
     setConnectionState("connecting");
     emitTalkformEvent("interview_mode_selected", { mode: "voice", formId: config.id });
-    emitTalkformEvent("interview_started", { mode: "voice", formId: config.id });
+    if (!preserveProgress) emitTalkformEvent("interview_started", { mode: "voice", formId: config.id });
 
     let stage: VoiceFailureStage = "microphone";
     try {
@@ -768,7 +774,9 @@ export function AudioformWidget({
         sendRealtimeEvent({
           type: "response.create",
           response: {
-            instructions: `Introduce yourself in one sentence, explain that you will fill the ${config.title} form from the conversation, and ask the first missing required field.`,
+            instructions: preserveProgress
+              ? `Resume the interview. Ask only for the remaining required fields, in this order: ${JSON.stringify(getCompletion(config, valuesRef.current).missingFieldIds)}. If all are answered, invite the respondent to review.`
+              : `Introduce yourself in one sentence, explain that you will fill the ${config.title} form from the conversation, and ask the first missing required field.`,
           },
         });
       });
@@ -840,7 +848,7 @@ export function AudioformWidget({
   function endOnboardingCall() {
     closeConnection("ended");
     setCurrentHostQuestion(null);
-    setStatusMessage("Call ended. You can restart the form or export the captured result.");
+    setStatusMessage("Interview paused. You can continue typing or review the answers you captured.");
   }
 
   function resetSession() {
@@ -1101,7 +1109,7 @@ export function AudioformWidget({
                 )}
                 <div className={styles.preflightChoices}>
                   {voiceEnabled && !micPermissionBlocked && (
-                    <button type="button" className={styles.primaryButton} onClick={startOnboardingCall} data-agent-action="start-voice-interview" data-testid="start-voice-button">
+                    <button type="button" className={styles.primaryButton} onClick={() => void startOnboardingCall()} data-agent-action="start-voice-interview" data-testid="start-voice-button">
                       Start with voice
                     </button>
                   )}
@@ -1116,7 +1124,7 @@ export function AudioformWidget({
                     Continue with typing
                   </button>
                   {voiceEnabled && micPermissionBlocked && (
-                    <button type="button" className={styles.ghostButton} onClick={startOnboardingCall} data-agent-action="start-voice-interview" data-testid="start-voice-button">
+                    <button type="button" className={styles.ghostButton} onClick={() => void startOnboardingCall()} data-agent-action="start-voice-interview" data-testid="start-voice-button">
                       Start with voice
                     </button>
                   )}
@@ -1263,14 +1271,21 @@ export function AudioformWidget({
                   {voiceEnabled ? "Switch to typing" : "Continue with typing"}
                 </button>
                 {voiceEnabled && (voiceFailure === null || (voiceFailure.retryable && voiceFailure.count < 2)) && (
-                  <button type="button" className={styles.ghostButton} onClick={startOnboardingCall}>Try voice again</button>
+                  <button type="button" className={styles.ghostButton} onClick={() => void startOnboardingCall(true)}>Try voice again</button>
                 )}
               </div>
             ) : connectionState === "ended" ? (
               <div className={styles.startRow}>
+                {missingFieldIds.length > 0 && !submitted && (
+                  <button type="button" className={styles.primaryButton} onClick={() => startTextInterview(true)} data-agent-action="resume-typing" data-testid="resume-typing-button">
+                    Continue with typing
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={styles.primaryButton}
+                  className={missingFieldIds.length ? styles.ghostButton : styles.primaryButton}
+                  data-agent-danger="true"
+                  data-agent-confirm="Starts a new interview and clears the captured answers."
                   onClick={() => (interviewMode === "text" ? startTextInterview() : void startOnboardingCall())}
                 >
                   Start another
