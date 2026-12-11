@@ -30,7 +30,7 @@ An agent can register a machine workspace anonymously with `talkform.register_ag
 
 The response contains `registration`, `project`, `key`, `secret`, `limits`, and `urls`. It marks the registration as `ownerKind: machine`, `verifiedHuman: false`, and `voiceEligible: true`; the initial limit is 10 handoffs per day. Save the one-time `secret` in the MCP client's server-side secret configuration. No email address or Clerk user is created. Reusing the same idempotency key, even after a network change, returns `409 registration_exists` without replaying the secret; use a fresh key only for a new registration, within the limit of 3 registrations per address per day.
 
-An optional signed-in human can claim the machine workspace with its project key. Claiming enables the human-owned project limit and optional voice; it does not expose or rotate the machine secret.
+An optional signed-in human can claim the machine workspace with its project key. Claiming raises the daily handoff limit to 100. The machine secret stays valid. Voice is available to both workspace types under shared limits.
 
 ## Hosted project tools
 

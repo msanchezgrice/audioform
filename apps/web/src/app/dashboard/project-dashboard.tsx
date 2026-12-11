@@ -90,7 +90,7 @@ export function ProjectDashboard() {
         body: "{}",
       });
       setClaimKey("");
-      setClaimMessage("Agent workspace connected. Voice is now available within the workspace limits.");
+      setClaimMessage("Agent workspace connected. You can now manage this project in your dashboard.");
       await refresh();
       if (data.project?.id) setSelected(data.project.id);
     } catch (e) {

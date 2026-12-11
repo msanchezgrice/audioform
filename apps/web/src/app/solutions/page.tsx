@@ -28,7 +28,7 @@ export default function SolutionsPage() {
       <PageHero
         eyebrow="Choose the interaction that fits the form"
         title="Voice, chat, and conversational form guides"
-        description="These patterns share a schema and a review step, but they solve different intake problems. Compare the tradeoffs before changing the interface."
+        description="A conversational form asks one question at a time and saves each answer in a named field. People can speak or type, then review the completed form. Explore examples for onboarding, feedback, and surveys."
       />
       <CardGrid>
         {solutions.map((solution) => (

@@ -10,7 +10,7 @@
       "support": "https://www.talkform.ai/contact",
       "privacy": "https://www.talkform.ai/privacy",
       "terms": "https://www.talkform.ai/terms",
-      "mcp": "https://www.talkform.ai/api/mcp"
+      "mcp": "https://www.talkform.ai/api/mcp/public"
     },
     "locales": {
       "supported": ["en"],

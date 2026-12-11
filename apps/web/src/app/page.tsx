@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   ...createMetadata({
     title: "Talkform — Voice & Conversational Forms with Structured JSON",
     description:
-      "Turn any form into a guided voice or text interview for humans and AI agents. Review every field and export clean structured JSON — free to start.",
+      "Collect reviewed answers for your AI agent. Share a private voice or text interview link and retrieve structured JSON through the API or MCP.",
     path: "/",
   }),
   title: {
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 const homeFaqs = [
-  { question: "What does Talkform do today?", answer: "Talkform gives AI agents a hosted handoff: register a workspace, ask a person to answer a focused text form, and retrieve reviewed JSON. Human-owned workspaces can optionally use capped voice; the public importer and demo remain available." },
+  { question: "What does Talkform do today?", answer: "An AI agent sends a person a private interview link. The person answers by voice or text, reviews each field, and submits. The agent retrieves those reviewed answers as JSON." },
   { question: "Is microphone access required?", answer: "No. In the public demo, typing is available without a realtime audio connection and stays in your browser until export. A text-only hosted handoff never requests microphone permission." },
   { question: "Which form providers can Talkform import?", answer: "The importer recognizes common patterns from Typeform, Google Forms, Jotform, and HubSpot public forms. Complex logic, uploads, payments, widgets, restricted forms, and provider automation may require manual work." },
   { question: "How much does Talkform cost?", answer: "Core text handoffs are free. Machine workspaces start with 10 per day; an optional human claim enables up to 100 per day per project. Voice is available under shared limits. Links and completed results are available for 7 days." },
@@ -34,9 +34,9 @@ export default function HomePage() {
           <div className={styles.heroKicker}>Voice &amp; conversational forms for AI agents and teams</div>
           <h1>Your agent asks. A human answers. Get reviewed JSON.</h1>
           <p className={styles.lede}>
-            Turn any form into a guided voice or text interview. Talkform hosts the handoff,
-            collects structured fields one question at a time, and returns clean JSON after
-            the person reviews their answers.
+            Give Talkform the fields you need and share one private link. The person answers
+            by voice or text, reviews the fields, and submits. Your agent can then fetch
+            their answers through the API or MCP.
           </p>
           <HomeHeroActions />
         </article>
@@ -64,7 +64,7 @@ export default function HomePage() {
               <div><strong>Receive reviewed JSON</strong><p>Receive a completion event or poll, then retrieve the reviewed result.</p></div>
             </li>
           </ol>
-          <p className={styles.setupNote}>Free text forms. Optional voice is available in verified workspaces and remains capped under shared limits.</p>
+          <p className={styles.setupNote}>Start with 10 free handoffs per day. Agent and human workspaces share voice capacity.</p>
           <div className={styles.agentInstructions}>
             <span>For agents</span>
             <code>https://www.talkform.ai/agents.md</code>

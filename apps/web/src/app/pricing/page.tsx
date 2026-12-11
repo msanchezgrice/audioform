@@ -5,7 +5,7 @@ import { createMetadata } from "@/lib/seo";
 import { pricingPlans } from "@/lib/pricing";
 import styles from "../content.module.css";
 
-export const metadata: Metadata = createMetadata({ title: "Free pricing", description: "Talkform gives agents free core text handoffs, with optional voice after a verified human claim.", path: "/pricing" });
+export const metadata: Metadata = createMetadata({ title: "Free pricing", description: "Start with 10 free handoffs per day. Human-owned projects can create up to 100 per day. Voice uses shared capacity.", path: "/pricing" });
 
 export default function PricingPage() {
   return <main className={styles.page}>

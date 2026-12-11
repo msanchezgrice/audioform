@@ -38,7 +38,8 @@ export function getBlogPostSummary(slug: string) {
 export async function getBlogPost(slug: string): Promise<BlogPost | null> {
   const post = getBlogPostSummary(slug);
   if (!post) return null;
-  const content = await fs.readFile(path.join(blogRoot(), `${slug}.md`), "utf8");
+  const markdown = await fs.readFile(path.join(blogRoot(), `${slug}.md`), "utf8");
+  const content = markdown.replace(/^#\s+[^\r\n]+\r?\n+/, "");
   const wordCount = content.split(/\s+/).filter(Boolean).length;
   return { ...post, content, readingMinutes: Math.max(1, Math.ceil(wordCount / 220)) };
 }
