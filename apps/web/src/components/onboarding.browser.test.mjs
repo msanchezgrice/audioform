@@ -348,9 +348,13 @@ test("Google Forms guide collects three answers locally and hands off only the e
     await page.getByTestId("import-submit-button").click();
     const title = page.getByLabel("Title", { exact: true });
     await title.fill("Edited form title");
-    // Capture the navigation before Clerk. The test build has no provider credentials.
-    await page.route("**/dashboard?draft=import**", route => route.abort());
+    // The test build has no Clerk credentials. Return a real same-origin landing document.
+    await page.route(url => url.pathname === "/dashboard", route => route.fulfill({
+      contentType: "text/html", body: "<main>Workspace test destination</main>",
+    }));
     await page.getByTestId("share-imported-draft").click();
+    await page.getByText("Workspace test destination").waitFor();
+    assert.equal(new URL(page.url()).search, "?draft=import");
     const stored = await page.evaluate(() => sessionStorage.getItem("talkform:imported-draft:v1"));
     assert.equal(JSON.parse(stored).title, "Edited form title");
     assert.deepEqual(JSON.parse(stored).fields.map(field => field.id), ["notes"]);
