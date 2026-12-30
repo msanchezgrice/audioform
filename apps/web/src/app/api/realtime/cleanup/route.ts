@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { listOverdueRealtimeReservations, pruneExpiredReservations } from "../../../../lib/cost/database";
+import { closeFinishedReservations, listOverdueRealtimeReservations, pruneExpiredReservations } from "../../../../lib/cost/database";
 import { readOpenAIAccountReadiness, summarizeTeardownDiagnostics, terminateRealtimeReservation, type TeardownDiagnostic } from "../../../../lib/cost/service";
 
 export const runtime = "nodejs";
@@ -29,10 +29,11 @@ export async function POST(request: Request) {
     confirmed += results.filter((result) => result.confirmed).length;
     diagnostics.push(...results.map((result) => result.diagnostic));
   }
+  const closed = await closeFinishedReservations();
   const accountReadiness = await accountReadinessPromise;
   const teardownOutcomes = summarizeTeardownDiagnostics(diagnostics);
-  console.info("realtime_cleanup_diagnostic", JSON.stringify({ released, overdue: overdue.length, terminationConfirmed: confirmed, teardownOutcomes, accountReadiness }));
-  return NextResponse.json({ ok: true, released, overdue: overdue.length, terminationConfirmed: confirmed, teardownOutcomes, accountReadiness });
+  console.info("realtime_cleanup_diagnostic", JSON.stringify({ released, overdue: overdue.length, terminationConfirmed: confirmed, closed, teardownOutcomes, accountReadiness }));
+  return NextResponse.json({ ok: true, released, overdue: overdue.length, terminationConfirmed: confirmed, closed, teardownOutcomes, accountReadiness });
 }
 
 export const GET = POST;

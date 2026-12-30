@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { platformDatabase } from "../platform/database";
-import { markTermination, recordRealtimeUsage, reserveCost } from "./database";
+import { closeFinishedReservations, getCostSummary, markTermination, recordRealtimeUsage, reserveCost } from "./database";
 
 const explicitTestDatabaseUrl = process.env.TALKFORM_COST_TEST_DATABASE_URL?.trim();
 let testDatabaseAllowed = false;
@@ -36,12 +36,53 @@ integrationTest("rotating browser identities cannot bypass address concurrency",
   if (!second.ok) assert.equal(second.reason, "concurrency");
 });
 
-integrationTest("unreconciled historical exposure continues to consume the current budget", async () => {
+async function insertStuckCall(options: { key: string; createdAgo: string; expiredAgo: string; confirmed?: boolean }) {
   const sql = platformDatabase();
-  await sql`insert into cost_reservations (feature,actor_key,address_key,scope_kind,status,model,reserved_microusd,expires_at,created_at) values ('import_refinement','old','old-address','public_demo','termination_unknown','gpt-4.1-mini-2025-04-14',5000000,now()-interval '30 days',now()-interval '30 days')`;
-  const result = await reserveCost("import_refinement", identity);
+  const [row] = await sql<{ id: string }[]>`insert into cost_reservations (feature,actor_key,address_key,scope_kind,status,model,reserved_microusd,actual_microusd,provider_call_id,issued_at,deadline_at,expires_at,created_at,termination_confirmed_at)
+    values ('realtime',${options.key},${`${options.key}-address`},'public_demo','termination_unknown','gpt-realtime-2.1-mini',400000,1000,${`rtc_${options.key}`},now()-${options.createdAgo}::interval,now()-${options.expiredAgo}::interval,now()-${options.expiredAgo}::interval,now()-${options.createdAgo}::interval,${options.confirmed ? sql`now()` : null}) returning id`;
+  return row.id;
+}
+
+integrationTest("a visitor whose earlier call never settled can start a new one", async () => {
+  await insertStuckCall({ key: "returning", createdAgo: "4 days", expiredAgo: "4 days" });
+  const result = await reserveCost("realtime", { ...identity, actorKey: "returning", addressKey: "returning-address" });
+  assert.equal(result.ok, true);
+});
+
+integrationTest("a confirmed hangup frees the visitor's slot immediately", async () => {
+  await insertStuckCall({ key: "confirmed", createdAgo: "1 minute", expiredAgo: "-10 minutes", confirmed: true });
+  const result = await reserveCost("realtime", { ...identity, actorKey: "confirmed", addressKey: "confirmed-address" });
+  assert.equal(result.ok, true);
+});
+
+integrationTest("an unconfirmed call still blocks a second call while it could be running", async () => {
+  await insertStuckCall({ key: "running", createdAgo: "1 minute", expiredAgo: "-10 minutes" });
+  const result = await reserveCost("realtime", { ...identity, actorKey: "running", addressKey: "running-address" });
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.reason, "global_daily");
+  if (!result.ok) assert.equal(result.reason, "concurrency");
+});
+
+integrationTest("stuck calls from earlier periods do not exhaust the shared budget", async () => {
+  for (let index = 0; index < 30; index += 1) await insertStuckCall({ key: `old-${index}`, createdAgo: "40 days", expiredAgo: "40 days" });
+  const summary = await getCostSummary();
+  assert.equal(summary.daily_reserved_exposure, 0);
+  assert.equal(summary.monthly_reserved_exposure, 0);
+  assert.equal((await reserveCost("realtime", identity)).ok, true);
+});
+
+integrationTest("closing a finished call keeps its full hold in the period it was made", async () => {
+  const sql = platformDatabase();
+  const confirmed = await insertStuckCall({ key: "close-confirmed", createdAgo: "0 minutes", expiredAgo: "0 minutes", confirmed: true });
+  const recent = await insertStuckCall({ key: "close-recent", createdAgo: "0 minutes", expiredAgo: "30 minutes" });
+  const old = await insertStuckCall({ key: "close-old", createdAgo: "0 minutes", expiredAgo: "2 hours" });
+  assert.equal(await closeFinishedReservations(), 2);
+  const rows = await sql<{ id: string; status: string; usage_complete: boolean }[]>`select id,status,usage_complete from cost_reservations`;
+  const status = (id: string) => rows.find((row) => row.id === id)?.status;
+  assert.equal(status(confirmed), "settled");
+  assert.equal(status(old), "settled");
+  assert.equal(status(recent), "termination_unknown");
+  assert.ok(rows.every((row) => !row.usage_complete));
+  assert.equal((await getCostSummary()).daily_reserved_exposure, 1_200_000);
 });
 
 integrationTest("a confirmed provider hangup retains exposure until sideband usage is complete", async () => {
@@ -107,4 +148,20 @@ integrationTest("usage growth takes the admission lock before another reservatio
   const result = await admission;
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.reason, "global_daily");
+});
+
+integrationTest("only shared budget blocks queue an owner email; per-visitor blocks are still counted", async () => {
+  const sql = platformDatabase();
+  await sql`truncate tf_operator_cost_denials, tf_operator_notifications`;
+  assert.equal((await reserveCost("realtime", identity)).ok, true);
+  const second = await reserveCost("realtime", identity);
+  assert.equal(second.ok, false);
+  const [denials] = await sql<{ count: number }[]>`select coalesce(sum(denial_count),0)::int as count from tf_operator_cost_denials where denial_reason='concurrency'`;
+  assert.equal(denials.count, 1);
+  assert.equal((await sql`select id from tf_operator_notifications`).length, 0);
+  await sql`update cost_control_settings set daily_limit_microusd=1 where id='global'`;
+  const third = await reserveCost("realtime", { ...identity, actorKey: "other", addressKey: "other-address" });
+  assert.equal(third.ok, false);
+  if (!third.ok) assert.equal(third.reason, "global_daily");
+  assert.equal((await sql`select id from tf_operator_notifications where notification_kind='admission_blocked_digest'`).length, 1);
 });

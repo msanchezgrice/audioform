@@ -34,8 +34,8 @@ export async function getOperatorObservability(internalIds: string[]) {
     sql<ProjectCostRow[]>`
       select h.project_id,
         coalesce(sum(r.actual_microusd),0) as observed_estimate,
-        coalesce(sum(greatest(r.reserved_microusd,r.actual_microusd)) filter (where r.status not in ('settled','released')),0) as reserved_unknown,
-        coalesce(sum(case when r.status='settled' then r.actual_microusd when r.status='released' then 0 else greatest(r.reserved_microusd,r.actual_microusd) end),0) as conservative_exposure
+        coalesce(sum(greatest(r.reserved_microusd,r.actual_microusd)) filter (where r.status<>'released' and not (r.status='settled' and r.usage_complete)),0) as reserved_unknown,
+        coalesce(sum(case when r.status='settled' and r.usage_complete then r.actual_microusd when r.status='released' then 0 else greatest(r.reserved_microusd,r.actual_microusd) end),0) as conservative_exposure
       from cost_reservations r join tf_handoffs h on h.id::text=r.scope_id
       where r.scope_kind='handoff' and (r.created_at>=now()-interval '30 days' or r.status='termination_unknown')
         and h.project_id in (select id from tf_projects order by created_at desc limit 200)
@@ -117,7 +117,7 @@ export async function getOperatorObservability(internalIds: string[]) {
           coalesce(sum(r.actual_microusd) filter (where r.status='settled' and r.usage_complete and r.actual_source='provider_usage_estimate'),0) as measured_microusd,
           count(r.id) filter (where r.status not in ('settled','released')
             or (r.status='settled' and (not r.usage_complete or r.actual_source<>'provider_usage_estimate')))::int as unresolved_count,
-          coalesce(sum(greatest(r.reserved_microusd,r.actual_microusd)) filter (where r.status not in ('settled','released')),0) as unresolved_exposure
+          coalesce(sum(greatest(r.reserved_microusd,r.actual_microusd)) filter (where r.status<>'released' and not (r.status='settled' and r.usage_complete)),0) as unresolved_exposure
         from eligible e left join cost_reservations r on r.scope_kind='handoff' and r.scope_id=e.id::text and r.feature='realtime'
         group by e.id
       ), measured as (

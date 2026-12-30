@@ -164,6 +164,9 @@ export async function recordCostAdmissionDenial(
     on conflict (window_started_at,feature,denial_reason) do update set
       denial_count=tf_operator_cost_denials.denial_count+1,last_denied_at=excluded.last_denied_at
   `;
+  // One visitor reaching their own limit is the limit working. It stays on the usage dashboard; only a shared budget
+  // block, which affects everyone, is worth an owner email.
+  if (input.reason !== "global_daily" && input.reason !== "global_monthly") return null;
   const rows = await database<{ denial_reason: string; denial_count: number }[]>`
     select denial_reason,sum(denial_count)::int as denial_count
     from tf_operator_cost_denials where window_started_at=${window.start}
