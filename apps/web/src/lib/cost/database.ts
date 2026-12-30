@@ -1,7 +1,10 @@
 import { createHmac } from "node:crypto";
+import type postgres from "postgres";
 import { platformDatabase } from "../platform/database";
 import { recordCostAdmissionDenial } from "../operator-notifications/database";
 import { IMPORT_MODEL, REALTIME_MODEL, type ProviderUsage } from "./policy";
+
+type CostSql = postgres.Sql | postgres.TransactionSql;
 
 export type CostFeature = "realtime" | "import_refinement";
 export type CostScopeKind = "public_demo" | "machine" | "project" | "handoff";
@@ -65,6 +68,19 @@ type ReservationRow = {
 };
 
 const ACTIVE_STATUSES = ["reserved", "issuing", "issued", "termination_unknown"] as const;
+
+/** Conservative cost of a reservation: the full hold unless provider usage was completely observed. */
+function exposure(sql: CostSql) {
+  return sql`case when status = 'released' then 0 when status = 'settled' and usage_complete then actual_microusd else greatest(reserved_microusd, actual_microusd) end`;
+}
+
+/**
+ * A hold belongs to the UTC period it was created in, plus any later period while the call could still be running.
+ * It must never outlive expires_at, or one unclean hangup would consume budget and lock out its visitor forever.
+ */
+function countsTowardPeriod(sql: CostSql, period: "day" | "month") {
+  return sql`(created_at >= date_trunc(${period}::text, now() at time zone 'utc') at time zone 'utc' or (status in ${sql(ACTIVE_STATUSES)} and expires_at > now()))`;
+}
 
 function numberValue(value: string | number) {
   const parsed = Number(value);
@@ -137,10 +153,10 @@ export async function reserveCost(feature: CostFeature, identity: CostIdentity) 
     const model = feature === "realtime" ? policy.realtimeModel : policy.importModel;
     const [totals] = await tx<{ daily: string | number; monthly: string | number; actor_daily: string | number; active: string | number }[]>`
       select
-        coalesce(sum(case when created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' or status = 'termination_unknown' then case when status = 'settled' then actual_microusd when status = 'released' then 0 else greatest(reserved_microusd, actual_microusd) end else 0 end), 0) daily,
-        coalesce(sum(case when created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc' or status = 'termination_unknown' then case when status = 'settled' then actual_microusd when status = 'released' then 0 else greatest(reserved_microusd, actual_microusd) end else 0 end), 0) monthly,
-        coalesce(sum(case when (created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' or status = 'termination_unknown') and (actor_key = ${identity.actorKey} or address_key = ${identity.addressKey}) then case when status = 'settled' then actual_microusd when status = 'released' then 0 else greatest(reserved_microusd, actual_microusd) end else 0 end), 0) actor_daily,
-        count(*) filter (where feature = 'realtime' and status in ${tx(ACTIVE_STATUSES)} and (actor_key = ${identity.actorKey} or address_key = ${identity.addressKey})) active
+        coalesce(sum(case when ${countsTowardPeriod(tx, "day")} then ${exposure(tx)} else 0 end), 0) daily,
+        coalesce(sum(case when ${countsTowardPeriod(tx, "month")} then ${exposure(tx)} else 0 end), 0) monthly,
+        coalesce(sum(case when ${countsTowardPeriod(tx, "day")} and (actor_key = ${identity.actorKey} or address_key = ${identity.addressKey}) then ${exposure(tx)} else 0 end), 0) actor_daily,
+        count(*) filter (where feature = 'realtime' and status in ${tx(ACTIVE_STATUSES)} and termination_confirmed_at is null and expires_at > now() and (actor_key = ${identity.actorKey} or address_key = ${identity.addressKey})) active
       from cost_reservations`;
     const daily = numberValue(totals.daily), monthly = numberValue(totals.monthly), actorDaily = numberValue(totals.actor_daily), active = numberValue(totals.active);
     if (daily + reserved > policy.dailyLimitMicrousd) {
@@ -263,14 +279,28 @@ export async function pruneExpiredReservations() {
   return rows.length;
 }
 
+/**
+ * Close out calls that can no longer be running, so cleanup stops retrying them. usage_complete stays false, which
+ * keeps the full hold counted in the period the call was made. An unacknowledged hangup waits one extra hour because
+ * the provider ends every Realtime session within 60 minutes.
+ */
+export async function closeFinishedReservations() {
+  const sql = platformDatabase();
+  const rows = await sql<{ id: string }[]>`update cost_reservations set status = 'settled', settled_at = now(), updated_at = now()
+    where status = 'termination_unknown' and expires_at <= now()
+      and (termination_confirmed_at is not null or provider_call_id is null or expires_at <= now() - interval '1 hour')
+    returning id`;
+  return rows.length;
+}
+
 export async function getCostSummary() {
   const sql = platformDatabase();
   const [row] = await sql<Record<string, string | number>[]>`select
-    coalesce(sum(case when (created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' or status = 'termination_unknown') and status <> 'released' then case when status = 'settled' then actual_microusd else greatest(reserved_microusd, actual_microusd) end else 0 end), 0) daily_reserved_exposure,
-    coalesce(sum(case when (created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc' or status = 'termination_unknown') and status <> 'released' then case when status = 'settled' then actual_microusd else greatest(reserved_microusd, actual_microusd) end else 0 end), 0) monthly_reserved_exposure,
+    coalesce(sum(case when ${countsTowardPeriod(sql, "day")} then ${exposure(sql)} else 0 end), 0) daily_reserved_exposure,
+    coalesce(sum(case when ${countsTowardPeriod(sql, "month")} then ${exposure(sql)} else 0 end), 0) monthly_reserved_exposure,
     coalesce(sum(case when created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc' then actual_microusd else 0 end), 0) daily_provider_estimate,
     coalesce(sum(case when created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc' then actual_microusd else 0 end), 0) monthly_provider_estimate,
-    count(*) filter (where feature = 'realtime' and status in ('reserved', 'issuing', 'issued')) active_realtime,
+    count(*) filter (where feature = 'realtime' and status in ('reserved', 'issuing', 'issued') and expires_at > now()) active_realtime,
     count(*) filter (where status = 'termination_unknown') termination_unknown from cost_reservations`;
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, numberValue(value)]));
 }
